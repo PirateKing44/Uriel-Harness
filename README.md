@@ -10,34 +10,81 @@
   <a href="THIRD_PARTY_NOTICES.md">Licenses</a>
 </p>
 
-Uriel is an open-source Mac app for **Codex, Claude Code, Gemini CLI and OpenCode**. Choose a model for each chat or put several agents on one team. Review their work on your Mac and approve the next command from your iPhone.
+Uriel is an open-source Mac app for **Codex, Claude Code, Gemini CLI and OpenCode**. Pick a [model for each chat](#switch-models-mid-chat) or put several agents on one team. [Link Hermes](#control-hermes-from-your-mac-and-iphone) to see scheduled work and review commands from your Mac or iPhone.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
   <img src="docs/images/board.png" alt="The Calendar team in Uriel for macOS. Codex, Claude Code and Gemini CLI share messages and track three tasks on the team board." width="100%">
 </picture>
 
-<sub>Shown with sample projects and chats. Uriel is a source preview. A signed Mac installer and public TestFlight link are pending verification.</sub>
+<sub>Screenshots use sample projects, chats and model lists. Uriel is a source preview. A signed Mac installer and public TestFlight link are pending verification.</sub>
 
 ## Put three agents on the same bug
 
-A calendar app sends two reminders when you move a meeting. Ask Codex to lead the fix. Claude Code can trace the extra alert while Gemini CLI writes a test that catches it.
+A calendar app sends two reminders when you move a meeting. Ask Codex to lead the fix with **GPT-6.3 Astra**. Have Claude Code trace the extra alert with **Claude Opus 5.5** while Gemini CLI writes a test to catch it.
 
 To build a multi-agent team, click **+** next to a project and choose **New team**. Pick a model for each member and click the crown to choose the lead. The lead assigns tasks and brings the results back to you. Open **Board** to see who’s working on what and read the messages they send each other.
 
-![New Team in Orbit with Codex as lead, Claude Code and Gemini CLI as teammates, a different model for each, and Worktree turned on](docs/images/team.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-dark.png">
+  <img src="docs/images/team.png" alt="New Team in Orbit with GPT-6.3 Astra as the Codex lead, Claude Opus 5.5 in Claude Code and Gemini 4 Neon in Gemini CLI." width="100%">
+</picture>
 
 **Run agents in parallel with Git worktrees.** With **Worktree** on, each teammate gets its own branch and working directory. Review the changes before you merge. Turn it off when you want the team to share a folder.
 
 ## Switch models mid-chat
 
-Click the model name below your message to see what’s available for that agent. Pick a smaller model for a quick edit or raise the thinking level for a tricky bug. You can also set speed and permissions per chat where the agent supports them.
+Click the model name below your message. In this Codex chat, you can switch from **GPT-6.3 Astra** to **GPT-6.2 Sol** or **GPT-6 Luna**. For a tricky bug, try raising the thinking level. The models and controls you see depend on your agent and account.
 
 <p align="center">
-  <img src="docs/images/models.png" width="480" alt="Codex model menu with GPT-5.4 selected, two other models, Thinking Level and Fast controls">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/models-dark.png">
+    <img src="docs/images/models.png" alt="Codex model menu with GPT-6.3 Astra selected, two other models, Thinking Level and Fast controls." width="480">
+  </picture>
 </p>
 
 To try a different agent, start a new chat in the same project. Your first chat stays where you left it.
+
+## Bring your own models to New Chat
+
+Ask for a launch plan, a draft or a second opinion on your project notes. Open **New Chat**, choose a project and select **Uriel CLI**. The model menu groups your choices by provider.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/composer-dark.png">
+  <img src="docs/images/composer.png" alt="New Chat with a launch plan prompt. The model menu lists two local Qwen variants alongside Claude Opus 5.5 and GPT-6.3 Astra." width="100%">
+</picture>
+
+Add a provider in **Settings → Model** to use your own endpoint. Here, a local server offers two community variants of Qwen3.8 27B, **Abliterated** and **Uncensored**. You supply the models and choose which ones to show.
+
+## Control Hermes from your Mac and iPhone
+
+Already running [Hermes Agent](https://hermes-agent.nousresearch.com/) on your Mac? The host owner can turn on **Settings → System → Link Hermes**. Open **Hermes** in the sidebar to see your agents alongside your projects.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hermes-link-dark.png">
+  <img src="docs/images/hermes-link.png" alt="The Link Hermes switch turned on in System settings." width="100%">
+</picture>
+
+**Find the work that needs you.** Pick a profile to see its chats and scheduled jobs. The morning build check is still running. Hermes needs your approval to preview the release notes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hermes-profiles-dark.png">
+  <img src="docs/images/hermes-profiles.png" alt="Release, Research, Support and Docs profiles. Release shows a waiting thread, chats from the CLI and Telegram, and two scheduled jobs." width="100%">
+</picture>
+
+**Check the command before it runs.** Open the thread to read the draft and see why Hermes wants to run `pnpm docs:preview`. Allow it once, grant access for the session or deny the request.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hermes-thread-dark.png">
+  <img src="docs/images/hermes-thread.png" alt="Hermes drafts the Orbit release notes and asks for permission to preview the docs. The request offers Allow once, Allow for this session and Deny." width="100%">
+</picture>
+
+**Away from your Mac?** Open Hermes in the iOS app to see what’s waiting. Here, Hermes asks before it ships a booking fix. Read the Git command and tap **Allow once** or **Deny**.
+
+<p align="center">
+  <img src="docs/images/iphone-hermes.png" width="300" alt="Hermes on iPhone showing a booking widget fix that needs a decision.">
+  <img src="docs/images/iphone-hermes-approval.png" width="300" alt="The booking fix thread on iPhone with the proposed deployment command and options to allow or deny it.">
+</p>
 
 ## Keep each project where you put it
 
