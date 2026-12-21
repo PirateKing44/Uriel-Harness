@@ -1,12 +1,69 @@
-# Uriel
+<h1 align="center"><img src="apps/apple/Branding/AppIcon.png" width="48" alt="" valign="middle"> Uriel</h1>
 
-Run coding agents on a Mac you control. Work in project chats and isolated Git worktrees, review changes, and respond to agent requests from macOS, a browser or a paired iPhone.
+<p align="center"><strong>Run AI coding agents as a team on your Mac.</strong></p>
 
-**Source preview.** This repository contains the desktop app, the self-hosted service, the native iOS client and an optional command-line connector. There is no shared login or hosted service. A signed public Mac installer and external TestFlight link are pending verification. Use your own machine and accounts.
+<p align="center">
+  <a href="#build-on-apple-silicon"><strong>Build for macOS</strong></a> ·
+  <a href="apps/apple/README.md">Build for iOS</a> ·
+  <a href="https://github.com/PirateKing44/Uriel-OSS/archive/refs/heads/main.zip">Download source</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">Licenses</a>
+</p>
 
-[Download source](https://github.com/PirateKing44/Uriel-OSS/archive/refs/heads/main.zip) · [Build for iPhone and iPad](apps/apple/README.md) · [Security](SECURITY.md) · [Licenses](THIRD_PARTY_NOTICES.md)
+Uriel is an open-source Mac app for **Codex, Claude Code, Gemini CLI and OpenCode**. Choose a model for each chat or put several agents on one team. Review their work on your Mac and approve the next command from your iPhone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img src="docs/images/board.png" alt="The Calendar team in Uriel for macOS. Codex, Claude Code and Gemini CLI share messages and track three tasks on the team board." width="100%">
+</picture>
+
+<sub>Shown with sample projects and chats. Uriel is a source preview. A signed Mac installer and public TestFlight link are pending verification.</sub>
+
+## Put three agents on the same bug
+
+A calendar app sends two reminders when you move a meeting. Ask Codex to lead the fix. Claude Code can trace the extra alert while Gemini CLI writes a test that catches it.
+
+To build a multi-agent team, click **+** next to a project and choose **New team**. Pick a model for each member and click the crown to choose the lead. The lead assigns tasks and brings the results back to you. Open **Board** to see who’s working on what and read the messages they send each other.
+
+![New Team in Orbit with Codex as lead, Claude Code and Gemini CLI as teammates, a different model for each, and Worktree turned on](docs/images/team.png)
+
+**Run agents in parallel with Git worktrees.** With **Worktree** on, each teammate gets its own branch and working directory. Review the changes before you merge. Turn it off when you want the team to share a folder.
+
+## Switch models mid-chat
+
+Click the model name below your message to see what’s available for that agent. Pick a smaller model for a quick edit or raise the thinking level for a tricky bug. You can also set speed and permissions per chat where the agent supports them.
+
+<p align="center">
+  <img src="docs/images/models.png" width="480" alt="Codex model menu with GPT-5.4 selected, two other models, Thinking Level and Fast controls">
+</p>
+
+To try a different agent, start a new chat in the same project. Your first chat stays where you left it.
+
+## Keep each project where you put it
+
+Each project starts with a folder on your Mac. Use the **+** next to its name to start a chat or a team in that folder. Expand the project to find your recent chats by name and agent icon.
+
+New projects go to the top of the **Projects** list. Pin the ones you use most and drag the rest into place. New replies won’t shuffle the list.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-dark.png">
+  <img src="docs/images/mac.png" alt="Orbit pinned above Field Notes and Atlas in the Mac sidebar. The Double reminders chat shows the fix and three test cases." width="100%">
+</picture>
+
+## Approve a test run from your iPhone
+
+Run the [self-hosted server](#set-up-a-host) on your Mac and connect the native iOS app. Open **Activity** to see which projects need you. Read the command, then tap **Allow once** or **Decline**.
+
+<p align="center">
+  <img src="docs/images/iphone-activity.png" width="300" alt="iPhone Activity showing a request to run the reminder tests and two other tasks in progress">
+  <img src="docs/images/iphone-chat.png" width="300" alt="The Orbit chat on iPhone with a follow-up test for a meeting that moves twice">
+</p>
+
+Think of a case you missed? Open the same chat on your phone and ask for one more test. Your Mac runs the tests and keeps your agent logins. You can also [connect from a browser or another Mac](#connect-another-device).
 
 ## Choose how to run Uriel
+
+Use your own Mac and agent accounts. Uriel has no shared login or hosted service. To see the same chats across devices, connect each one to the same host.
 
 - **One Mac.** Build the desktop app and use it locally. It starts its own backend.
 - **Mac plus iPhone or browser.** Run the standalone host below on the Mac that holds your projects. Connect your clients to that host. Local desktop mode has a separate database.
