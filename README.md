@@ -6,7 +6,8 @@
   <a href="#build-on-apple-silicon"><strong>Build for macOS</strong></a> ·
   <a href="apps/apple/README.md">Build for iOS</a> ·
   <a href="https://github.com/PirateKing44/Uriel-OSS/archive/refs/heads/main.zip">Download source</a> ·
-  <a href="SECURITY.md">Security</a> ·
+  <a href="#how-uriel-runs-locally">Architecture</a> ·
+  <a href="#start-with-limited-access">Security</a> ·
   <a href="THIRD_PARTY_NOTICES.md">Licenses</a>
 </p>
 
@@ -108,15 +109,41 @@ Run the [self-hosted server](#set-up-a-host) on your Mac and connect the native 
 
 Think of a case you missed? Open the same chat on your phone and ask for one more test. Your Mac runs the tests and keeps your agent logins. You can also [connect from a browser or another Mac](#connect-another-device).
 
+## How Uriel runs locally
+
+**Your Mac runs the agents.** Open the desktop app and it starts a local service. Uriel saves chat history in a SQLite database on your Mac. Agents work in your project folder, where you can inspect the changes and run the tests. You can start with one Mac and no remote access.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/local-architecture-mobile-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/images/local-architecture-mobile.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/local-architecture-dark.png">
+  <img src="docs/images/local-architecture.png" width="100%" alt="On the Mac, Uriel stores chat history in SQLite and runs agents that edit project files. With a cloud model, prompts and context travel to the provider.">
+</picture>
+
+**What leaves your Mac?** If you use a cloud model, its provider receives the prompt and the context your agent sends. That can include code, logs and command output. A model running on your Mac can process requests locally. Tools, plugins and integrations can still contact other services.
+
 ## Choose how to run Uriel
 
-Use your own Mac and agent accounts. Uriel has no shared login or hosted service. To see the same chats across devices, connect each one to the same host.
+For one Mac, [build the desktop app](#build-on-apple-silicon). To share chats across devices, [set up the standalone host](#set-up-a-host) on the Mac with your projects. Connect each device to that host. The desktop app’s local database is separate.
 
-- **One Mac.** Build the desktop app and use it locally. It starts its own backend.
-- **Mac plus iPhone or browser.** Run the standalone host below on the Mac that holds your projects. Connect your clients to that host. Local desktop mode has a separate database.
-- **An MCP client or terminal.** Use the [optional connector](scripts/uriel-control/README.md) with your host. Its local MCP interface defaults to read-only tools.
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/private-access-mobile-dark.png">
+  <source media="(max-width: 600px)" srcset="docs/images/private-access-mobile.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/private-access-dark.png">
+  <img src="docs/images/private-access.png" width="100%" alt="An iPhone connects over HTTPS to Tailscale Serve on the Mac. Serve forwards requests to the Uriel host on 127.0.0.1 port 25808. Uriel requires sign-in.">
+</picture>
 
-The Mac account that runs Uriel determines which repositories, files and agent logins it can access. Start with a dedicated user and a disposable project. Review each permission request. Keep the Mac awake while working remotely.
+**Keep the host private.** In this setup, [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) handles HTTPS. The Uriel host listens only on the Mac’s loopback address. Limit network access to trusted devices and set a unique host password. Keep the Mac awake while you [work remotely](#connect-another-device).
+
+**Keep model keys off your phone.** Sign in to your Uriel host. The iOS app saves its session token in the device Keychain and uses it only for that host. Your agent logins stay on the Mac.
+
+## Start with limited access
+
+1. **Use a separate Mac account.** Create a [standard user](https://support.apple.com/guide/mac-help/add-a-user-or-group-mchl3e281fc9/mac) and start with a test project. Keep private keys and production credentials out of that account.
+2. **Review commands before granting access.** When your agent offers a choice, use a mode that asks for approval. Check the command and folder, then use **Allow once** for a single action. Agents can use the files and tools their Mac account can reach. A Git worktree separates edits but does not restrict access.
+3. **Add integrations as needed.** Leave Hermes off until you need it. For viewing only, start the host with `AION_HERMES_MODE=read_only` before linking Hermes. The [optional MCP connector](scripts/uriel-control/README.md) starts with read-only tools.
+
+**Check your setup.** The [host smoke test](scripts/smoke-host.py) in the build steps creates a disposable account. It checks that the host denies access to account details before sign-in and after logout, and returns them while signed in. See the [security guide](SECURITY.md) for the limits of each control and how to report an issue.
 
 ## Build on Apple silicon
 
