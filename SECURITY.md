@@ -1,6 +1,6 @@
 # Reporting security issues
 
-Use **Security → Report a vulnerability** on the Uriel OSS repository when available. If the button is unavailable, open a public issue asking for a private contact channel without sharing any details. Never include hostnames, screenshots of real accounts, logs, credentials or reproduction steps in a public issue.
+Use **Security → Report a vulnerability** on the Uriel Harness repository when available. If the button is unavailable, open a public issue asking for a private contact channel without sharing any details. Never include hostnames, screenshots of real accounts, logs, credentials or reproduction steps in a public issue.
 
 Include the version, operating system, affected feature, expected behavior and impact in your private report. Use a disposable local account and synthetic data. Only test systems that you control.
 
