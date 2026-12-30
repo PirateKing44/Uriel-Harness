@@ -1,61 +1,84 @@
 <h1 align="center"><img src="apps/apple/Branding/AppIcon.png" width="48" alt="" valign="middle"> Uriel Harness</h1>
 
-<p align="center"><strong>Put Codex, Claude Code and Gemini CLI on the same bug.</strong></p>
+<p align="center"><strong>Build and manage your AI agents and projects with multiple models.</strong></p>
 
 <p align="center">
   <a href="#build-on-apple-silicon"><strong>Build for macOS</strong></a> ·
   <a href="https://github.com/PirateKing44/Uriel-Harness/archive/refs/heads/main.zip">Download source</a> ·
+  <a href="#build-your-own-agents">Agents</a> ·
   <a href="#what-you-can-do">Features</a> ·
-  <a href="#approve-a-test-run-from-your-iphone">iPhone</a> ·
+  <a href="#manage-your-projects-from-your-iphone">iPhone</a> ·
   <a href="#control-hermes-from-your-mac-and-iphone">Hermes</a> ·
   <a href="#how-uriel-runs-locally">Architecture</a> ·
   <a href="#start-with-limited-access">Security</a>
 </p>
 
-If Claude finds the bug, why are you the one telling Codex where to look?
+**Uriel Harness is an open-source workspace for builders.** Use GPT, Claude, Gemini and local models across your projects. Give each agent its own instructions and tools. Run your team on your Mac and check in from your iPhone.
 
-**Uriel Harness is an open-source Mac app that lets your coding agents talk to each other.** Describe the bug once. Your lead can split up the work and collect the results. You can see their messages on the team board and approve a test run from your iPhone.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
-  <img src="docs/images/board.png" alt="The Calendar team in Uriel for macOS. Codex, Claude Code and Gemini CLI share messages and track three tasks on the team board." width="100%">
-</picture>
-
-<sub>The Calendar team in action. Screenshots use sample projects, chats and model lists.</sub>
-
-**Get the source for Apple silicon.** You build the app and run it on your Mac. Bring your own agents and accounts. Your provider may charge for use. This preview includes the desktop app, web host, iPhone and iPad client, and a command-line connector. There’s no signed Mac download or public TestFlight link yet.
-
-## Try it on one bug
-
-You move a meeting from 9 to 11. Your calendar still buzzes at 9. Then it buzzes again at 11.
-
-Give the team a brief like this.
-
-> Moving a meeting sends two alerts. Claude, find out why and fix it. Gemini, write a test that fails on the old code. Codex, review both changes and check the rest of the series. Show me the diff before we merge.
-
-1. **Pick a project.** Click **+** next to its folder and choose **New Team**.
-2. **Choose a lead.** Add your agents, pick a model for each and click the crown next to Codex.
-3. **Give each agent a branch.** In a Git repo, turn on **Worktree** and click **Confirm Create**. Send the brief to the lead.
+Building a booking page? Let Codex design the form, Claude Code connect your calendar and Gemini CLI draft the confirmation email. Pick a different model for each one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/team-dark.png">
   <img src="docs/images/team.png" alt="New Team in Orbit with GPT-6.3 Astra as the Codex lead, Claude Opus 5.5 in Claude Code and Gemini 4 Neon in Gemini CLI." width="100%">
 </picture>
 
-Open **Board** and filter by member, message or task. In this example, Claude spots the missing step in `rescheduleEvent`. Gemini reproduces both alerts. Codex asks for one more check. Will next week’s meeting still ring on time?
+<sub>The Booking team in Orbit. Screenshots use sample projects, chats and model lists.</sub>
 
-**You decide what lands.** Open **Worktrees → View changes** to check the files each agent touched. Review the commits and target branch before you approve a merge. If two changes clash, Uriel keeps both worktrees so you can resolve the conflict.
+**[Build Uriel on your Mac](#build-on-apple-silicon)** with your own agents and accounts. This source preview includes the Mac app, web host, iPhone and iPad client, and a command-line connector. Model providers may charge for use. There’s no signed Mac download or public TestFlight link yet.
 
-## Approve a test run from your iPhone
+## Build your own agents
 
-You’ve left your desk. Codex is waiting to run `pnpm test reminders`. Open **Activity → Needs you** to see the project and the exact command. Tap **Allow once** or **Decline**.
+How often do you give an agent the same instructions when you start a project? Save them once in a custom assistant.
+
+Open **Settings → Assistants → Create Assistant**. Choose an agent and write its rules. Add skills if the agent supports them. For example, give a launch writer these instructions.
+
+> Read the project notes and draft an email for our first ten users. Lead with what they can do today. Leave out features we haven’t shipped. End with one thing to try.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/assistants-dark.png">
+  <img src="docs/images/assistants.png" alt="My Assistants shows a launch writer, a product planner and a research partner, each with its own agent and instructions." width="100%">
+</picture>
+
+Enable the writer and you can use it in a chat, add it to a team or give it a weekly task. Keep a planner and a research partner on hand for your next project.
+
+## Choose a model for each teammate
+
+Click **+** next to a project and choose **New Team**. Add your agents and pick a model for each. Click the crown to choose who leads. In the example above, Codex leads with GPT-6.3 Astra. Its teammates use Claude Opus 5.5 and Gemini 4 Neon.
+
+Send the lead a brief like this.
+
+> Build a page where guests can book time without an account. Claude, get the open slots from my calendar. Gemini, write the confirmation email. Codex, connect the form to the calendar and show me a preview.
+
+Open **Board** to see who owns each task. Filter by teammate to read what they’ve shared. When Gemini needs a sample booking for the email, it can ask Claude directly.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img src="docs/images/board.png" alt="The Booking team in Uriel for macOS. Codex, Claude Code and Gemini CLI share messages and track three tasks on the team board." width="100%">
+</picture>
+
+**Want to try two designs at once?** Turn on **Worktree** when you set up the team in a Git repo. Each agent gets its own branch and folder. Open **Worktrees → View changes** to compare their work and choose what to merge.
+
+## Manage several projects at once
+
+Each project starts with a folder on your Mac. Pin the ones you use most. Open separate chats for your booking page, calendar and launch copy. Each chat keeps its own history and model choice.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-dark.png">
+  <img src="docs/images/mac.png" alt="Orbit pinned above Field Notes and Atlas in the Mac sidebar. The Booking page chat shows how guests will pick a time." width="100%">
+</picture>
+
+While the Orbit team builds the page, switch to Field Notes to plan a search feature. When you come back, open **Booking page** to pick up where you left off. You can also search by a phrase you remember from the chat.
+
+## Manage your projects from your iPhone
+
+Open **Activity** to see what’s running across your projects. Tap **Needs you** to review a request. Here, Codex wants to start a local preview of the booking page. Read the command and tap **Allow once** or **Decline**.
 
 <p align="center">
-  <img src="docs/images/iphone-activity.png" width="300" alt="iPhone Activity showing a request to run the reminder tests and two other tasks in progress">
-  <img src="docs/images/iphone-chat.png" width="300" alt="The Orbit chat on iPhone with a follow-up test for a meeting that moves twice">
+  <img src="docs/images/iphone-activity.png" width="300" alt="Activity on iPhone shows a request to preview the Orbit booking page alongside work on other projects.">
+  <img src="docs/images/iphone-chat.png" width="300" alt="A follow-up request in the Orbit booking page chat on iPhone.">
 </p>
 
-What if someone moves the same meeting twice? Open the chat and ask for that test too. The Mac runs it. Your phone shows the reply.
+Want guests to see their time zone next to each slot? Ask for it in the same chat on your phone. Your Mac does the work.
 
 [Set up the Mac host](#set-up-a-host), then [build the iPhone or iPad app](apps/apple/README.md). You can also [connect from a browser or a second Mac](#connect-another-device). Use the same host on each device to share chats.
 
@@ -63,31 +86,18 @@ What if someone moves the same meeting twice? Open the chat and ask for that tes
 
 | When you want to… | Try this in Uriel |
 | --- | --- |
-| Find a past fix | Search across chats, messages and projects. Pin a project and keep several chats open under it. |
+| Organize your projects | Search across chats, messages and projects. Pin a project and keep several chats open under it. |
 | Work with one agent | Start a chat with Codex, Claude Code, Gemini CLI, OpenCode or Uriel CLI. [Change the model](#switch-models-mid-chat) as you work. |
-| Split a job | [Create a team](#try-it-on-one-bug). Follow tasks and messages on the board or send a note to a teammate. |
+| Run a team | [Create a team](#choose-a-model-for-each-teammate). Follow tasks and messages on the board or send a note to a teammate. |
 | Try a second approach | With worktrees on, start a subteam from the lead’s last commit. It gets fresh chats and worktrees. Its handoff adds a review item to the parent board. |
-| Check a patch | Open a diff, preview a file next to the chat or use the terminal to run a test yourself. |
+| Review the work | Preview a file next to the chat, compare changes in a diff or run a command in the terminal. |
 | Pick up a long task | Use `/goal` in a supported chat. Track rounds, pause the work, edit the goal or resume it. |
-| Catch a stalled job | Check **Activity** across projects. Open the chat that needs your input or review a pending command. |
-| Run a check each week | Set up a [scheduled task](#give-your-mac-a-recurring-job). View past runs, pause the schedule or run it now. |
-| Reuse your setup | Choose skills and MCP tools for each assistant. Review each tool’s permissions first. |
+| See who needs you | Check **Activity** across projects. Open the chat that needs your input or review a pending command. |
+| Plan recurring work | Set up a [scheduled task](#give-your-mac-a-recurring-job). View past runs, pause the schedule or run it now. |
+| Build an agent | [Create an assistant](#build-your-own-agents) with your own rules, skills and MCP tools. Review each tool’s permissions first. |
 | Check model use | Open **Usage** for local Claude and Codex sessions. See tokens, limits and estimated costs at API rates. Your bill may differ. |
 | Work with other agents | [Link Hermes](#control-hermes-from-your-mac-and-iphone) to see profiles, jobs and requests. Link Grok Bot to read threads and send messages when control is enabled. |
 | Use a script or MCP client | The [Uriel Control connector](scripts/uriel-control/README.md) can list projects, read team boards and inspect changes. It starts with read-only tools. |
-
-## Start with one agent
-
-Have a repo you haven’t touched in months? Open its folder, choose **New Chat** and try this first.
-
-> Find the test that covers sign-in. Show me the file, explain what it checks and tell me how to run it. Leave the files alone.
-
-Keep the chat under that project. Open another for a code review or a new feature. Pin the project and drag the rest into place. New replies won’t shuffle the list.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-dark.png">
-  <img src="docs/images/mac.png" alt="Orbit pinned above Field Notes and Atlas in the Mac sidebar. The Double reminders chat shows the fix and three test cases." width="100%">
-</picture>
 
 ## Switch models mid-chat
 
@@ -144,16 +154,11 @@ Already run [Hermes Agent](https://hermes-agent.nousresearch.com/) on your Mac? 
   <img src="docs/images/hermes-thread.png" alt="Hermes drafts the Orbit release notes and asks for permission to preview the docs. The request offers Allow once, Allow for this session and Deny." width="100%">
 </picture>
 
-On iPhone, tap a waiting thread to read the proposed action. In this example, the command would push a fix to a production branch. You can deny it and ask for a test run first.
-
-<p align="center">
-  <img src="docs/images/iphone-hermes.png" width="300" alt="Hermes on iPhone showing a booking widget fix that needs a decision.">
-  <img src="docs/images/iphone-hermes-approval.png" width="300" alt="The booking fix thread on iPhone with the proposed deployment command and options to allow or deny it.">
-</p>
+On iPhone, open **Hermes** and tap a waiting thread to review the request from your phone.
 
 ## How Uriel runs locally
 
-**Your Mac runs the agents.** Open the desktop app and it starts a local service. Uriel saves chat history in a SQLite database on your Mac. Agents work in your project folder, where you can inspect the changes and run the tests. You can start with one Mac and no remote access.
+**Your Mac runs the agents.** Open the desktop app and it starts a local service. Uriel saves chat history in a SQLite database on your Mac. Agents work in your project folder, where you can open the files and preview your work. You can start with one Mac and no remote access.
 
 <picture>
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/local-architecture-mobile-dark.png">
@@ -206,7 +211,7 @@ export URIELOSS_MAC_SIGN_IDENTITY=-
 python3 scripts/smoke-host.py "$work/release/host"
 ```
 
-Run `open "$work/release/Uriel.app"` in the same shell. [Try your first chat](#start-with-one-agent) in a test folder. An ad-hoc build is for your own development Mac. Keep any existing Uriel installation separate. Never disable Gatekeeper to run someone else’s build.
+Run `open "$work/release/Uriel.app"` in the same shell. Open a sample folder and [create your first assistant](#build-your-own-agents). An ad-hoc build is for your own development Mac. Keep any existing Uriel installation separate. Never disable Gatekeeper to run someone else’s build.
 
 ## Set up a host
 
@@ -232,6 +237,6 @@ Enter your own HTTPS URL in the iOS setup screen. To use another Mac as a remote
 
 ## Contribute
 
-[Read the contribution guide](CONTRIBUTING.md) or [report a bug](https://github.com/PirateKing44/Uriel-Harness/issues). For a security issue, use [private reporting](SECURITY.md).
+[Read the contribution guide](CONTRIBUTING.md) or [open an issue](https://github.com/PirateKing44/Uriel-Harness/issues). For a security issue, use [private reporting](SECURITY.md).
 
 The project is based on [AionUi](https://github.com/iOfficeAI/AionUi) and [AionCore](https://github.com/iOfficeAI/AionCore). See the [Apache 2.0 license](LICENSE), [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md). External products, trademarks and services retain their own terms.
