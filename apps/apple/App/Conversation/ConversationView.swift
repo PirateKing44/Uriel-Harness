@@ -43,6 +43,7 @@ struct ConversationView: View {
     @State var live = LiveTranscript()
     @State var confirmations: [PendingConfirmation] = []
     @State var loadedOnce = false
+    @State var messageLoadError: String?
     @State var errorMessage: String?
     /// True while the last failure can be retried unchanged (draft still here).
     @State var canRetrySend = false
@@ -81,6 +82,7 @@ struct ConversationView: View {
     /// Phone files behind their chips, kept until uploaded so a failed one can retry.
     @State var pickedFiles: [UUID: PickedFile] = [:]
     /// Pages the user scrolled back to, older than the newest page.
+    @State var transcriptWindow = ProjectTranscriptWindow()
     @State var earlierMessages: [Message] = []
     @State var earlierCursor: String?
     @State var hasEarlier = false
@@ -125,6 +127,8 @@ struct ConversationView: View {
     /// Whether the message box has the keyboard. Plain state, not @FocusState:
     /// SwiftUI resets focus state for the UIKit message box (ComposerTextView).
     @State var composerFocused = false
+    @State var queuedMenuID: UUID?
+    @State var queuedEditID: UUID?
     /// The hands-free call over the composer (hold the mic to open it).
     @State var showingCall = false
 
@@ -274,6 +278,19 @@ struct ConversationView: View {
 
     var body: some View {
         screen
+        .overlayPreferenceValue(QueueButtonAnchor.self) { anchor in
+            if let anchor, let item = quickQueueItem, queuedMenuID == item.id {
+                QueueActionMenu(
+                    anchor: anchor,
+                    dismiss: { queuedMenuID = nil },
+                    edit: { composerFocused = false; queuedEditID = item.id },
+                    remove: { removeQueued(item) },
+                    sendNow: { Task { await sendQueuedNow(item) } }
+                )
+            }
+        }
+        .onChange(of: quickQueueItem?.id) { queuedMenuID = nil }
+        .onDisappear { queuedMenuID = nil }
         .sheet(isPresented: $showingAgentControls) {
             ConversationSettingsSheet(client: model.client, conversationID: conversationID)
                 .presentationDetents([.medium, .large])
@@ -383,12 +400,13 @@ struct ConversationView: View {
         guard let client = model.client else { return }
         // Rows live frames touch after this are newer than the page.
         let mark = live.mark()
+        messageLoadError = nil
         do {
-            async let messagePage = client.messages(conversationID: conversationID)
-            async let pendingConfirmations = client.confirmations(conversationID: conversationID)
+            async let pendingConfirmations = try? client.confirmations(conversationID: conversationID)
             async let detail = try? client.conversation(conversationID: conversationID)
-            let (page, pending) = try await (messagePage, pendingConfirmations)
-            let conversation = await detail
+            // Show the transcript as soon as its own request succeeds. A slow
+            // or failed approval lookup must not discard a valid message page.
+            let page = try await client.messages(conversationID: conversationID)
             // Superseded while fetching: the newer load applies its own results.
             guard loads.isCurrent(ticket) else { return }
             if resync {
@@ -400,7 +418,12 @@ struct ConversationView: View {
                 earlierCursor = page.oldestCursor
                 hasEarlier = page.hasMoreBefore && page.oldestCursor != nil
             }
-            confirmations = pending
+            let firstLoad = !loadedOnce
+            loadedOnce = true
+            if firstLoad, !visibleMessages.isEmpty { pin.requestEnd() }
+            let (pending, conversation) = await (pendingConfirmations, detail)
+            guard loads.isCurrent(ticket) else { return }
+            if let pending { confirmations = pending }
             if let conversation {
                 agentRunning = conversation.runtime?.isActive ?? (conversation.status == "running")
                 activeTurnID = conversation.runtime?.turnID
@@ -408,21 +431,20 @@ struct ConversationView: View {
                 forkCapability = conversation.forkCapability
                 workspacePath = conversation.extra["workspace"]?.stringValue
             }
-            errorMessage = nil
+            errorMessage = pending == nil ? "Couldn’t refresh approvals. Pull down to retry." : nil
+            if firstLoad, visibleMessages.isEmpty, confirmations.isEmpty, !isRunning, !embedded, teamTarget == nil {
+                composerFocused = true
+            }
             // A send left in flight by a killed app or a closed chat: done, or offered again.
             resolvePendingSends()
         } catch {
             guard loads.isCurrent(ticket) else { return }
-            errorMessage = error.localizedDescription
+            if visibleMessages.isEmpty {
+                messageLoadError = error.localizedDescription
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
-        let firstLoad = !loadedOnce
-        loadedOnce = true
-        // A first page can arrive after SwiftUI used the empty-state anchor.
-        // Treat its end as an explicit open request so layout is rechecked
-        // after the composer and lazy rows are both present.
-        if firstLoad, !visibleMessages.isEmpty { pin.requestEnd() }
-        // An empty chat is ready to type into.
-        if firstLoad, visibleMessages.isEmpty, !embedded, teamTarget == nil { composerFocused = true }
     }
 
     func loadConfirmations() async {

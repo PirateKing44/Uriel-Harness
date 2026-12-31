@@ -6,6 +6,9 @@
 
 import type { PreviewContentType } from '@/common/types/office/preview';
 
+export const VIDEO_EXTENSIONS = ['mp4', 'm4v', 'mov', 'webm', 'ogv', 'mkv', 'avi', 'mpeg', 'mpg'] as const;
+export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'wav', 'ogg', 'oga', 'aac', 'flac', 'opus', 'aiff', 'weba'] as const;
+
 interface FileTypeInfo {
   contentType: PreviewContentType;
   editable: boolean;
@@ -38,6 +41,8 @@ export const EXTENSION_MAP: Record<string, FileTypeInfo> = {
   patch: { contentType: 'diff', editable: false, language: 'diff' },
   // PDF
   pdf: { contentType: 'pdf', editable: false, language: 'pdf' },
+  ...Object.fromEntries(VIDEO_EXTENSIONS.map((ext) => [ext, { contentType: 'video', editable: false, language: ext }])),
+  ...Object.fromEntries(AUDIO_EXTENSIONS.map((ext) => [ext, { contentType: 'audio', editable: false, language: ext }])),
   // Office — only the OOXML formats officecli actually renders
   pptx: { contentType: 'ppt', editable: false, language: 'ppt' },
   docx: { contentType: 'word', editable: false, language: 'word' },

@@ -11,7 +11,23 @@
     "allActivity": "全部動態",
     "shortAll": "全部",
     "approval": "需要核准",
-    "decision": "需要決定"
+    "decision": "需要決定",
+    "board": {
+      "list": "清單",
+      "title": "看板",
+      "queue": "佇列",
+      "inProgress": "進行中",
+      "needsReview": "待檢視",
+      "complete": "已完成",
+      "move": "移動 {{name}}",
+      "auto": "跟隨動態",
+      "drop": "將卡片放在此處",
+      "hint": "拖曳卡片來整理工作。移動卡片不會改變代理程式正在執行的工作。",
+      "loadError": "無法載入看板。",
+      "saveError": "無法儲存移動操作。請再試一次。",
+      "retry": "重試",
+      "manual": "手動放置"
+    }
   },
   "send": "發送",
   "cancel": "取消",

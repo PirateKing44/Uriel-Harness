@@ -8,6 +8,7 @@ import React, { useCallback } from 'react';
 import { Button, Message, Tooltip } from '@arco-design/web-react';
 import { Copy } from '@icon-park/react';
 import { iconColors } from '@/renderer/styles/colors';
+import { reviewLink } from '@/renderer/pages/conversation/Preview/components/MediaReview/mediaLinks';
 import { copyText } from '@/renderer/utils/ui/clipboard';
 import { useTranslation } from 'react-i18next';
 import type { LocalFileLinkReference } from './markdownUtils';
@@ -32,6 +33,8 @@ const LocalFileLink: React.FC<LocalFileLinkProps> = ({ reference, children, onOp
       ? null
       : `L${line}${reference.endLine == null ? (reference.column == null ? '' : `:${reference.column}`) : `-L${reference.endLine}`}`;
   const canOpen = Boolean(onOpen);
+  const link = line == null ? reviewLink({ kind: 'local', path: filePath }) : undefined;
+  const copyLabel = link ? t('conversation.pullRequests.copy') : t('common.copy', { defaultValue: 'Copy' });
 
   const handleOpen = useCallback(
     (event: Event) => {
@@ -48,11 +51,11 @@ const LocalFileLink: React.FC<LocalFileLinkProps> = ({ reference, children, onOp
     (event: Event) => {
       event.preventDefault();
       event.stopPropagation();
-      copyText(rawReference).catch(() => {
+      copyText(link ?? rawReference).catch(() => {
         Message.error(t('common.copyFailed'));
       });
     },
-    [rawReference, t]
+    [link, rawReference, t]
   );
 
   const content = (
@@ -86,9 +89,9 @@ const LocalFileLink: React.FC<LocalFileLinkProps> = ({ reference, children, onOp
       ) : (
         <span className='markdown-local-file-link inline-flex items-center gap-4px max-w-full'>{content}</span>
       )}
-      <Tooltip content={t('common.copy', { defaultValue: 'Copy' })}>
+      <Tooltip content={copyLabel}>
         <Button
-          aria-label={t('common.copy', { defaultValue: 'Copy' })}
+          aria-label={copyLabel}
           type='text'
           size='mini'
           className='markdown-local-file-copy !p-1px !w-20px !h-20px flex-shrink-0'

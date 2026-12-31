@@ -23,6 +23,44 @@ public enum LinkPolicy {
         if let hostFile, let path = hostFile(url) { return .openHostFile(path) }
         return .confirm(url)
     }
+
+    /// Recognise links produced by the host's media/review UI. The reference
+    /// is returned only for the exact configured origin, so bearer auth is
+    /// never applied to an arbitrary website.
+    public static func authenticatedHostFileReference(_ url: URL, hostURL: URL) -> ChatFileReference? {
+        guard HostCredential.hostKey(url) == HostCredential.hostKey(hostURL),
+              url.user == nil, url.password == nil,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let query: String
+        if parts.path == "/api/fs/stream", let encoded = parts.percentEncodedQuery {
+            query = encoded
+        } else if parts.path == "/", let fragment = parts.percentEncodedFragment, fragment.hasPrefix("/review?") {
+            query = String(fragment.dropFirst("/review?".count))
+        } else {
+            return nil
+        }
+
+        // The host uses form encoding. Decode '+' as a space but preserve literal %2B.
+        var values = [String: String]()
+        for pair in query.split(separator: "&") {
+            let fields = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard fields.count == 2, let value = fields[1].replacingOccurrences(of: "+", with: " ").removingPercentEncoding,
+                  values.updateValue(value, forKey: String(fields[0])) == nil else { return nil }
+        }
+        guard let kind = values["kind"],
+              let path = values[kind == "project" ? "relative_path" : "path"],
+              !path.contains("\0"), !path.split(separator: "/").contains(".."),
+              AttachmentKind(name: path) != .file || ["avif", "ico"].contains((path as NSString).pathExtension.lowercased())
+        else { return nil }
+        switch kind {
+        case "local" where path.hasPrefix("/"): return .local(path: path)
+        case "upload" where path.hasPrefix("/"): return .upload(path: path)
+        case "project" where !path.hasPrefix("/"):
+            guard let peID = values["pe_id"], !peID.isEmpty else { return nil }
+            return .project(peID: peID, relativePath: path)
+        default: return nil
+        }
+    }
 }
 
 public enum RemoteImagePolicy {

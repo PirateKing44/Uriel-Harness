@@ -58,7 +58,14 @@ export const useLocalFilePreview = (workspace?: string) => {
             targetColumn: reference?.column,
             // An oversized file is read-only: no content was read, so there is
             // nothing to edit and no partial content that could be written back.
-            editable: contentType === 'markdown' || contentType === 'image' || payload.oversized ? false : undefined,
+            editable:
+              contentType === 'markdown' ||
+              contentType === 'image' ||
+              contentType === 'video' ||
+              contentType === 'audio' ||
+              payload.oversized
+                ? false
+                : undefined,
             oversized: payload.oversized,
             sizeBytes: payload.sizeBytes,
             thresholdBytes: payload.thresholdBytes,

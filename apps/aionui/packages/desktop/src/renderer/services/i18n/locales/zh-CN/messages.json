@@ -1,4 +1,5 @@
 {
+  "visualUnavailable": "此图表无法显示。",
   "fileChanges": "文件变更",
   "fileChangesCount": "{{count}} 个文件变更",
   "fileChangesCount_one": "{{count}} 个文件变更",

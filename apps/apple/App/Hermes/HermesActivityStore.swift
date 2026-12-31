@@ -17,12 +17,42 @@ import SwiftUI
 @Observable
 final class HermesActivityStore {
     private(set) var activity: HermesActivity?
+    private(set) var completedHistory = HermesCompletedHistory()
 
     private var poll: Task<Void, Never>?
     private var cursor = 0
     private var started = false
+    private var historyKey: String?
+    private let defaults: UserDefaults
     /// Threads a `seen` call is in flight for, so a re-render does not repeat it.
     private var seeing: Set<String> = []
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// History is scoped by the signed-in host identity. Never reuse a host-
+    /// only key because different accounts on the same Mac must not see each
+    /// other's completed Hermes work.
+    func bindCompletedHistory(scope: String?) {
+        guard scope != historyKey else { return }
+        stop()
+        started = false
+        seeing.removeAll()
+        historyKey = scope
+        // A stored history belongs to one signed-in identity. A live snapshot
+        // may still describe the prior identity during sign-out/sign-in, so it
+        // must not reconcile or erase the newly loaded scope.
+        activity = nil
+        guard let scope else {
+            completedHistory = HermesCompletedHistory()
+            return
+        }
+        let key = Self.historyKey(for: scope)
+        completedHistory = defaults.data(forKey: key).flatMap {
+            try? JSONDecoder().decode(HermesCompletedHistory.self, from: $0)
+        } ?? HermesCompletedHistory()
+    }
 
     func state(profile: String, sessionId: String?) -> String? {
         guard let sessionId else { return nil }
@@ -45,8 +75,10 @@ final class HermesActivityStore {
     }
 
     func refresh(client: CommandCenterAPIClient?) async {
-        guard let client, let next = try? await client.hermesActivity() else { return }
-        activity = next
+        let scope = historyKey
+        guard let client, let next = try? await client.hermesActivity(),
+              !Task.isCancelled, scope == historyKey else { return }
+        setActivity(next)
     }
 
     /// Fold the pushes delivered since the last call. Each carries the full list.
@@ -63,7 +95,7 @@ final class HermesActivityStore {
             return
         }
         for delivery in deliveries where delivery.event.name == "hermes.activityChanged" {
-            if let next = HermesActivity.event(delivery.event.data) { activity = next }
+            if let next = HermesActivity.event(delivery.event.data) { setActivity(next) }
         }
     }
 
@@ -78,6 +110,27 @@ final class HermesActivityStore {
             _ = try? await client.markHermesThreadSeen(profile: profile, sessionID: sessionId)
             seeing.remove(key)
         }
+    }
+
+    private func setActivity(_ next: HermesActivity) {
+        if let current = activity, current.checkedAtMs > next.checkedAtMs, next.checkedAtMs > 0 { return }
+        activity = next
+        var history = completedHistory
+        history.reconcile(live: next.threads)
+        guard history != completedHistory else { return }
+        completedHistory = history
+        persistHistory()
+    }
+
+    private static func historyKey(for scope: String) -> String {
+        "UrielHermesCompletedHistory.\(scope)"
+    }
+
+    private func persistHistory() {
+        guard let historyKey,
+              let data = try? JSONEncoder().encode(completedHistory)
+        else { return }
+        defaults.set(data, forKey: Self.historyKey(for: historyKey))
     }
 }
 

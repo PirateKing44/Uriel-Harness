@@ -11,7 +11,23 @@
     "allActivity": "Toda a atividade",
     "shortAll": "Tudo",
     "approval": "Aprovação necessária",
-    "decision": "Decisão necessária"
+    "decision": "Decisão necessária",
+    "board": {
+      "list": "Lista",
+      "title": "Quadro",
+      "queue": "Fila",
+      "inProgress": "Em andamento",
+      "needsReview": "Requer revisão",
+      "complete": "Concluído",
+      "move": "Mover {{name}}",
+      "auto": "Acompanhar atividade",
+      "drop": "Solte um cartão aqui",
+      "hint": "Arraste os cartões para organizar o trabalho. Mover um cartão não altera o que um agente está fazendo.",
+      "loadError": "Não foi possível carregar o quadro.",
+      "saveError": "Não foi possível salvar a movimentação. Tente novamente.",
+      "retry": "Tentar novamente",
+      "manual": "Colocado manualmente"
+    }
   },
   "send": "Enviar",
   "cancel": "Cancelar",

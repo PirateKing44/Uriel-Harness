@@ -1,7 +1,7 @@
 // The composer on every chat surface: one glass capsule pinned above the
 // keyboard with a + menu, a growing message box and Send (arrow up). While the
-// agent runs and nothing is typed, Send becomes Stop. Each surface turns on
-// the controls its host supports — Projects: attachments, host Mac files,
+// agent runs with an empty draft, Send becomes Stop or queued message actions.
+// Each surface turns on the controls its host supports — Projects: attachments, host Mac files,
 // dictation, Skills, Plan, model and mode, queue/steer while busy, a call;
 // Hermes: attachments (and its slash commands, typed); Grok Bots: text only.
 // Where photos can go (Projects, Hermes), the newest library photos show in a
@@ -132,6 +132,8 @@ struct ChatComposer<Accessory: View>: View {
     /// The default busy-Send behavior; nil where Send has no busy choice.
     var busyDefault: BusyEnterBehavior?
     var onSendWith: (BusyEnterBehavior) -> Void = { _ in }
+    /// When the latest follow-up is waiting, keep its actions under the sending thumb.
+    var onQueueActions: (() -> Void)?
     /// Hold the mic to start a voice call; nil where calls are not offered.
     var onCall: (() -> Void)?
     var modelName: String?
@@ -355,6 +357,7 @@ struct ChatComposer<Accessory: View>: View {
                         .padding(.horizontal, modelName == nil ? 0 : 5)
                     if isLongDraft, !dictation.isRecording, isEditable { expandButton }
                     if modelName == nil { trailingButton }
+                    else if showsStop, onQueueActions != nil { stopButton }
                 }
                 if let modelName { controlRow(modelName) }
             }
@@ -618,33 +621,56 @@ struct ChatComposer<Accessory: View>: View {
         action()
     }
 
+    private var stopButton: some View {
+        let secondary = onQueueActions != nil
+        return Button {
+            tapped(onStop)
+        } label: {
+            Group {
+                if isStopping {
+                    ProgressView().controlSize(.small).tint(Brand.onAccent)
+                } else {
+                    Image(systemName: "stop.fill")
+                        .font(.body.weight(.bold))
+                }
+            }
+            .foregroundStyle(secondary ? Brand.ink : Brand.onAccent)
+            .frame(width: 22, height: 26)
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .tint(secondary ? Brand.softer : Brand.ink)
+        .controlSize(secondary ? .small : .regular)
+        .modifier(TouchTarget(enabled: touchTargets))
+        .disabled(isStopping)
+        .accessibilityLabel(ids.stopLabel)
+        .accessibilityIdentifier(ids.stop)
+    }
+
     @ViewBuilder
     private var trailingButton: some View {
         if usesDictation, dictation.isRecording || (!hasContent && !isRunning && !isSending) {
             // Empty: a mic, as in ChatGPT; Send appears once there is something to send.
             micButton
         } else if showsStop {
-            Button {
-                tapped(onStop)
-            } label: {
-                Group {
-                    if isStopping {
-                        ProgressView().controlSize(.small).tint(Brand.onAccent)
-                    } else {
-                        Image(systemName: "stop.fill")
-                            .font(.body.weight(.bold))
-                    }
+            if let onQueueActions {
+                Button(action: onQueueActions) {
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(Brand.onAccent)
+                        .frame(width: 22, height: 26)
                 }
-                .foregroundStyle(Brand.onAccent)
-                .frame(width: 22, height: 26)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .tint(Brand.ink)
+                .modifier(TouchTarget(enabled: touchTargets))
+                .accessibilityLabel("Queued message actions")
+                .accessibilityHint("Edit, remove or send the latest queued message now")
+                .accessibilityIdentifier("composer.queueActions")
+                .anchorPreference(key: QueueButtonAnchor.self, value: .bounds) { $0 }
+            } else {
+                stopButton
             }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.circle)
-            .tint(Brand.ink)
-            .modifier(TouchTarget(enabled: touchTargets))
-            .disabled(isStopping)
-            .accessibilityLabel(ids.stopLabel)
-            .accessibilityIdentifier(ids.stop)
         } else if let busyDefault, isRunning, hasContent, !isSending {
             // While the agent works, a tap does the default and a long press
             // offers both (the web's Queue / Steer).

@@ -114,6 +114,11 @@ public struct ChatListInput: Sendable, Equatable {
 /// - `TeamSiderSection`: a Team sits in the project its (parent's) workspace
 ///   points at; the others form the Teams section, after Pinned.
 public enum ChatListLayout {
+    /// The compact project folder preview uses the same limit for chats and
+    /// Teams. Keeping this choice in the list model lets every client render
+    /// the same older-item boundary.
+    public static let projectPreviewLimit = 3
+
     struct ProjectGroup {
         let key: String
         let storedWorkspace: String
@@ -282,6 +287,13 @@ public enum ChatListLayout {
             guard let workspace = section.workspace else { return nil }
             return ChatProject(workspace: workspace, name: section.title)
         }
+    }
+
+    /// Items shown in an open project folder. A collapsed preview keeps the
+    /// newest three entries while search and an explicit "Show more" expose
+    /// all of them.
+    public static func projectPreview<Item>(_ items: [Item], expanded: Bool) -> [Item] {
+        expanded ? items : Array(items.prefix(projectPreviewLimit))
     }
 
     /// Filter sections to chats and Teams whose name matches; a section whose

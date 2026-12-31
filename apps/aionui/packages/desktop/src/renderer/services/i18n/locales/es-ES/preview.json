@@ -147,6 +147,8 @@
     "installHint": "Instala OfficeCLI desde la página oficial de versiones de iOfficeAI/OfficeCLI"
   },
   "browser": {
+    "pageUnavailable": "No se pudo cargar la página",
+    "pageUnavailableDesc": "Comprueba la conexión o abre el sitio en el navegador. Algunos sitios bloquean las vistas integradas.",
     "newTab": "Nueva pestaña",
     "addressPlaceholder": "Escribe una URL o busca",
     "agentActiveTooltip": "El agente está operando esta pestaña",

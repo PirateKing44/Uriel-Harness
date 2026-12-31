@@ -15,6 +15,23 @@ private func projectMessage(_ id: String, _ position: String, _ content: String,
 
 private func message(_ item: ChatItem) -> ChatMessage? { item.message }
 
+@Test func projectWindowRevealsEveryOlderRowAndKeepsItsStartWhileStreaming() {
+    var window = ProjectTranscriptWindow(pageSize: 3)
+    var items = (1...7).map { ChatItem(id: String($0), kind: .notice("Row")) }
+    #expect(window.rows(in: items).map(\.id) == ["5", "6", "7"])
+    window.holdStart(in: items)
+    items.append(ChatItem(id: "8", kind: .working("Working")))
+    #expect(window.rows(in: items).map(\.id) == ["5", "6", "7", "8"])
+    window.revealEarlier(in: items)
+    #expect(window.rows(in: items).first?.id == "2")
+    window.revealEarlier(in: items)
+    #expect(Array(window.rows(in: items)) == items)
+    items.insert(ChatItem(id: "0", kind: .notice("Prior page")), at: 0)
+    window.revealEarlier(in: items)
+    #expect(Array(window.rows(in: items)) == items)
+    #expect(window.rows(in: []).isEmpty)
+}
+
 @Suite struct ChatItemProjectTests {
     @Test func userMessageSplitsQuoteFilesAndWords() throws {
         let raw = ChatReply.compose(quote: "Earlier answer", id: "m0", text: "Why?")
@@ -319,6 +336,8 @@ private func message(_ item: ChatItem) -> ChatMessage? { item.message }
         #expect(pin.shouldScroll(on: .userRequest))
         pin.follow()
         #expect(pin.pinned)
+        #expect(pin.showsJumpToLatest)
+        pin.geometryChanged(atBottom: true, motion: .programmatic)
         #expect(!pin.showsJumpToLatest)
     }
 
@@ -419,6 +438,20 @@ private func message(_ item: ChatItem) -> ChatMessage? { item.message }
         pin.geometryChanged(atBottom: true, motion: .programmatic)
         pin.jumpLanded()
         #expect(pin.pinned)
+        #expect(!pin.showsJumpToLatest)
+    }
+
+    @Test func lateLayoutAfterOpeningStillOffersAJump() {
+        var pin = ChatScrollPin()
+        pin.requestEnd()
+        pin.jumpLanded()
+        pin.geometryChanged(atBottom: false, motion: .idle)
+        #expect(pin.pinned)
+        #expect(pin.showsJumpToLatest)
+        pin.jumpToLatest()
+        #expect(pin.showsJumpToLatest)
+        pin.geometryChanged(atBottom: true, motion: .programmatic)
+        pin.jumpLanded()
         #expect(!pin.showsJumpToLatest)
     }
 

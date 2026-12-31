@@ -11,7 +11,23 @@
     "allActivity": "Toute l’activité",
     "shortAll": "Tout",
     "approval": "Approbation requise",
-    "decision": "Décision requise"
+    "decision": "Décision requise",
+    "board": {
+      "list": "Liste",
+      "title": "Tableau",
+      "queue": "File d’attente",
+      "inProgress": "En cours",
+      "needsReview": "Vérification requise",
+      "complete": "Terminé",
+      "move": "Déplacer {{name}}",
+      "auto": "Suivre l’activité",
+      "drop": "Déposez une carte ici",
+      "hint": "Faites glisser les cartes pour organiser le travail. Déplacer une carte ne changera pas la tâche effectuée par un agent.",
+      "loadError": "Impossible de charger le tableau.",
+      "saveError": "Impossible d’enregistrer le déplacement. Réessayez.",
+      "retry": "Réessayer",
+      "manual": "Placée manuellement"
+    }
   },
   "send": "Envoyer",
   "cancel": "Annuler",

@@ -12,7 +12,7 @@ the user's host or contacts the real backend.
 
 The fixture includes a New Chat receipt that is pending on the first create
 POST and completes only when the identical idempotency key is replayed. It
-also adds a 60-row Project transcript with delayed message loading when the
+also adds a 100-row Project transcript with an earlier page and delayed message loading when the
 app launches with `-FixtureProjectTranscript delayed`.
 
 The tests drive the iPhone UI: they expand the Teams group in the chat list,
@@ -48,6 +48,7 @@ open Teams by their `chats.team.<id>` rows, open a subteam from the board's
 - `testNewChatRecoversAPendingCreateAndSendsTheOriginalPrompt`: creates a
   chat through the production RootView sheet, replays the pending receipt,
   and checks the original prompt is visible in the recovered chat.
+- `testProjectHistoryExpandsCollapsesAndRemainsSearchable`: checks the three most recent chats, Show more, Show less and search for an older chat.
 - `testLongProjectTranscriptOpensWithLatestReplyAboveComposer`: opens the
   delayed long Project fixture and verifies the final reply is visible above
   the composer without needing the jump control.

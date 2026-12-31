@@ -22,6 +22,8 @@ import CollapsibleContent from '@renderer/components/chat/CollapsibleContent';
 import FilePreview from '@renderer/components/media/FilePreview';
 import HorizontalFileList from '@renderer/components/media/HorizontalFileList';
 import MarkdownView from '@renderer/components/Markdown';
+import AssistantMarkdown from '@renderer/components/Markdown/visualReplies/AssistantMarkdown';
+import { plainReply } from '@renderer/components/Markdown/visualReplies/visualProtocol';
 import { stripThinkTags, hasThinkTags } from '@renderer/utils/chat/thinkTagFilter';
 import { buildTurnClipboardText } from '@renderer/utils/chat/turnCopy';
 import { stripSkillSuggest, hasSkillSuggest } from '@renderer/utils/chat/skillSuggestParser';
@@ -164,6 +166,8 @@ const MessageText: React.FC<{
       )
     : visibleText;
   const { data, json } = useFormatContent(renderedText);
+  const isAssistant = message.position === 'left' && !isTeammateMessage;
+  const Reply = isAssistant ? AssistantMarkdown : MarkdownView;
   const shouldRenderPlainText = isUserMessage || Boolean(contextResetNotice);
   const conversationContext = useConversationContextSafe();
   const forkConversation = useForkConversation(conversationContext?.conversation_id);
@@ -186,7 +190,7 @@ const MessageText: React.FC<{
     // An AI turn split by tool calls / thinking stores several text messages;
     // the row sits on the last one but must copy the whole reply.
     const textToCopy = turnTexts?.length ? buildTurnClipboardText(turnTexts) : fileList + baseText;
-    copyText(textToCopy)
+    copyText(isAssistant ? plainReply(textToCopy) : textToCopy)
       .then(() => {
         setShowCopyAlert(true);
         setTimeout(() => setShowCopyAlert(false), 2000);
@@ -302,12 +306,18 @@ const MessageText: React.FC<{
           <div className={classNames('mt-6px min-w-0 max-w-full', { 'self-end': isUserMessage })}>
             {resolvedFiles.length === 1 ? (
               <div className='flex items-center'>
-                <FilePreview path={resolvedFiles[0]} onRemove={() => undefined} readonly />
+                <FilePreview path={resolvedFiles[0]} onRemove={() => undefined} readonly onOpen={handleLocalFileLink} />
               </div>
             ) : (
               <HorizontalFileList>
                 {resolvedFiles.map((path) => (
-                  <FilePreview key={path} path={path} onRemove={() => undefined} readonly />
+                  <FilePreview
+                    key={path}
+                    path={path}
+                    onRemove={() => undefined}
+                    readonly
+                    onOpen={handleLocalFileLink}
+                  />
                 ))}
               </HorizontalFileList>
             )}
@@ -346,9 +356,9 @@ const MessageText: React.FC<{
             </CollapsibleContent>
           ) : (
             <div data-testid='message-text-content'>
-              <MarkdownView codeStyle={CODE_STYLE} onLocalFileLink={handleLocalFileLink}>
+              <Reply codeStyle={CODE_STYLE} onLocalFileLink={handleLocalFileLink}>
                 {data}
-              </MarkdownView>
+              </Reply>
             </div>
           )}
         </div>

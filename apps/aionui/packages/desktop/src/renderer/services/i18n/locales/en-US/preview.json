@@ -147,6 +147,8 @@
     "installHint": "Install OfficeCLI from the official iOfficeAI/OfficeCLI releases page"
   },
   "browser": {
+    "pageUnavailable": "This page couldn’t load",
+    "pageUnavailableDesc": "Check your connection or open the site in your browser. Some sites block embedded views.",
     "newTab": "New tab",
     "addressPlaceholder": "Enter a URL or search",
     "agentActiveTooltip": "The agent is operating this tab",

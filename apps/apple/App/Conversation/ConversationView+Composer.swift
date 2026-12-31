@@ -9,6 +9,14 @@ import UniformTypeIdentifiers
 import UIKit
 
 extension ConversationView {
+    /// Keep per-row menus whenever the send slot is occupied by another draft.
+    var quickQueueItem: QueuedCommand? {
+        guard teamTarget == nil, isRunning, !isSending, !isStopping, queuedEditID == nil,
+              draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              pastes.isEmpty, attachments.isEmpty else { return nil }
+        return queuedItems.last
+    }
+
     func composerArea(proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 0) {
         PullRequestStrip(model: pullRequests, onOpen: { showingPullRequests = true })
@@ -36,6 +44,8 @@ extension ConversationView {
         if !queuedItems.isEmpty, teamTarget == nil {
             QueuedMessagesView(
                 items: queuedItems,
+                quickActionID: quickQueueItem?.id,
+                editingID: $queuedEditID,
                 isRunning: isRunning,
                 onSendNow: { item in Task { await sendQueuedNow(item) } },
                 onRemove: removeQueued,
@@ -140,6 +150,9 @@ extension ConversationView {
                     await send(explicit: behavior)
                     scrollToBottom()
                 }
+            },
+            onQueueActions: quickQueueItem.map { item in
+                { Haptics.select(); queuedMenuID = item.id }
             },
             // Hold the mic to call; Team chats stay text-only for now.
             onCall: teamTarget == nil ? {

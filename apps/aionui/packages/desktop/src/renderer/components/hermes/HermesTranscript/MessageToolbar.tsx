@@ -21,6 +21,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Menu, Message, Popover, Tooltip } from '@arco-design/web-react';
 import { Check, Copy, CornerUpLeft, Download, EmotionHappy, More, Plus } from '@icon-park/react';
+import { plainReply } from '@renderer/components/Markdown/visualReplies/visualProtocol';
 import { copyText } from '@renderer/utils/ui/clipboard';
 import { QUICK_REACTIONS, type HermesItem } from '@renderer/pages/hermes/logic/eventReducer';
 import type { HermesMedia, HermesReaction } from '@renderer/pages/hermes/logic/types';
@@ -304,7 +305,7 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
     return () => clearTimeout(timer);
   }, [copied]);
   const copy = () => {
-    copyText(text)
+    copyText(side === 'assistant' ? plainReply(text) : text)
       .then(() => setCopied(true))
       .catch(() => Message.error(t('common.copyFailed')));
   };
@@ -322,7 +323,8 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
       onClickMenuItem={(key) => {
         setMenuOpen(false);
         if (key === 'copy') copy();
-        else if (key === 'markdown' && markdown) downloadMarkdown(markdown, atMs);
+        else if (key === 'markdown' && markdown)
+          downloadMarkdown(side === 'assistant' ? plainReply(markdown) : markdown, atMs);
         else if (key.startsWith('file:')) {
           const file = downloads[Number(key.slice(5))];
           if (file?.url) downloadMedia(file.url, file.name);

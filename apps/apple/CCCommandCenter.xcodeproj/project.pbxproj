@@ -47,6 +47,7 @@
 		81C93158A1098767A24BBD1D /* HermesActivityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A708D12ADB55F317896F47 /* HermesActivityStore.swift */; };
 		831839DBB66555AD0DD0B48C /* ConversationStarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C86F1369BC7C01EADFB0E83 /* ConversationStarter.swift */; };
 		83F385E1B7FC5460A9EEBA5B /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053ACCAB0934F3079BBA401D /* Feedback.swift */; };
+		843A7F4637BB3FBEA97D440D /* OpenUIReplyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDAF27C41C0B0610572DC31B /* OpenUIReplyView.swift */; };
 		84D2A2C920A927A88DCAC464 /* PullRequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91A1F44428E1310E8FA070ED /* PullRequestsView.swift */; };
 		86FE8B1DF31F0B7DE9B81B9A /* TeamBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC3B49E1CF8EC415D4ED847 /* TeamBoardView.swift */; };
 		8A3F0DBB3ADAC07B19C7E48F /* ConversationView+Composer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46529B99BF734BB0D10077A3 /* ConversationView+Composer.swift */; };
@@ -82,6 +83,7 @@
 		E135346BAE6AAC24046152B6 /* ActivityHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 878CBED85BE619E413A7C090 /* ActivityHomeView.swift */; };
 		E697838646876B182E52345E /* TeamSidebarMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 003DB8B00155E5223FF2D81F /* TeamSidebarMenu.swift */; };
 		F44707866C364AD2D4FC66D6 /* GoalBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E12CAA77DEEECA1C27A7A22 /* GoalBarView.swift */; };
+		F55A92A884DB31DB1D68DFE5 /* ActivityBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A48920E1CBF30804CD959FB /* ActivityBoardView.swift */; };
 		F853BEAD164F3B49E1176165 /* HostSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BBF210CD8DCCF920F7FE0AF /* HostSetupView.swift */; };
 		FD62FAC1B4F8F7B0A3A588B2 /* ComposerDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805132B8DC28642384B525F6 /* ComposerDraftStore.swift */; };
 /* End PBXBuildFile section */
@@ -105,6 +107,7 @@
 		2425731AF674C828B6BD596C /* PhotoLibraryPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryPicker.swift; sourceTree = "<group>"; };
 		258791FEC0A238E2235B2D2E /* ChatOpensStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatOpensStore.swift; sourceTree = "<group>"; };
 		27A652BBF8932AE430B2F73B /* VoiceCallSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCallSheet.swift; sourceTree = "<group>"; };
+		2A48920E1CBF30804CD959FB /* ActivityBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityBoardView.swift; sourceTree = "<group>"; };
 		2C6D35977F3E5231D483EF6F /* RecentPhotosStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPhotosStrip.swift; sourceTree = "<group>"; };
 		2C86F1369BC7C01EADFB0E83 /* ConversationStarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationStarter.swift; sourceTree = "<group>"; };
 		375DB5288FDE84C3633D9C14 /* QueuedMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuedMessagesView.swift; sourceTree = "<group>"; };
@@ -165,6 +168,7 @@
 		F3CA58898A7FBAF7973DA06C /* ChatSurfaceStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSurfaceStyle.swift; sourceTree = "<group>"; };
 		F5E651061716C1A1A815649C /* DebugLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunch.swift; sourceTree = "<group>"; };
 		FCF31F250AA334B184F92F65 /* VoiceCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCall.swift; sourceTree = "<group>"; };
+		FDAF27C41C0B0610572DC31B /* OpenUIReplyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenUIReplyView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -214,6 +218,7 @@
 		1DB04D9DAFC0A511D6466BBC /* App */ = {
 			isa = PBXGroup;
 			children = (
+				2A48920E1CBF30804CD959FB /* ActivityBoardView.swift */,
 				878CBED85BE619E413A7C090 /* ActivityHomeView.swift */,
 				9977F81FB7121875F585D3E6 /* AddTeamMemberSheet.swift */,
 				DC6E726E888131AC9AD5AB45 /* AppModel.swift */,
@@ -306,6 +311,7 @@
 				CCD30A82A83D8860B0F134A3 /* ChatMessageView.swift */,
 				F3CA58898A7FBAF7973DA06C /* ChatSurfaceStyle.swift */,
 				B4EA698AC95FBD7AFA1E58F1 /* ChatTranscriptView.swift */,
+				FDAF27C41C0B0610572DC31B /* OpenUIReplyView.swift */,
 			);
 			path = Chat;
 			sourceTree = "<group>";
@@ -458,6 +464,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F55A92A884DB31DB1D68DFE5 /* ActivityBoardView.swift in Sources */,
 				E135346BAE6AAC24046152B6 /* ActivityHomeView.swift in Sources */,
 				8DB36CF085F6B2BD5B75E6A5 /* AddTeamMemberSheet.swift in Sources */,
 				94E81E3F6E620112FF2995EF /* AppModel.swift in Sources */,
@@ -510,6 +517,7 @@
 				7F3F0F9C5B2E62849D0C36D4 /* NewChatSetup.swift in Sources */,
 				D47F06A7F76213DA709F656F /* NewChatSheet.swift in Sources */,
 				4BBE7BF95F3058104C819FD4 /* NewTeamSheet.swift in Sources */,
+				843A7F4637BB3FBEA97D440D /* OpenUIReplyView.swift in Sources */,
 				0789532EEC4B167B6FC3AB32 /* PendingDecisionCard.swift in Sources */,
 				A9F24D99A8EA3D667B165A6D /* PhotoLibraryPicker.swift in Sources */,
 				BD3631B04DD52068CD91F916 /* PlatformViewModifiers.swift in Sources */,

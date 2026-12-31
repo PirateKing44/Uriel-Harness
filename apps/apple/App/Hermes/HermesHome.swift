@@ -33,6 +33,7 @@ struct HermesHomeView: View {
     let client: CommandCenterAPIClient?
     let initialPanel: HermesHomePanel
     let startOnOverview: Bool
+    private let ownsActivity: Bool
     /// Lets a caller adjust each conversation model as it is made (Debug fixtures).
     let prepare: ((HermesThreadModel) -> Void)?
 
@@ -44,7 +45,7 @@ struct HermesHomeView: View {
     @Environment(Router.self) private var router: Router?
 
     @State private var hermes = HermesStore()
-    @State private var activity = HermesActivityStore()
+    @State private var activity: HermesActivityStore
     @State private var home = HermesHome()
     @State private var restored = false
     @State private var model: HermesThreadModel?
@@ -71,14 +72,17 @@ struct HermesHomeView: View {
     init(
         client: CommandCenterAPIClient?, storageKey: String = "hermes.home.lastUsed", initialPanel: HermesHomePanel = .none,
         startOnOverview: Bool = true,
-        prepare: ((HermesThreadModel) -> Void)? = nil
+        prepare: ((HermesThreadModel) -> Void)? = nil,
+        activity: HermesActivityStore? = nil
     ) {
         self.client = client
         self.initialPanel = initialPanel
         self.startOnOverview = startOnOverview
         self.prepare = prepare
+        self.ownsActivity = activity == nil
         _stored = AppStorage(wrappedValue: "", storageKey)
         _showingOverview = State(initialValue: startOnOverview)
+        _activity = State(initialValue: activity ?? HermesActivityStore())
     }
 
     private var profile: String? { home.target?.profile }
@@ -112,7 +116,7 @@ struct HermesHomeView: View {
             let directory = app?.realtimeFeed(for: .hermesDirectory)
             defer {
                 hermes.start(client: client, feed: directory, live: app?.realtimeLive ?? false)
-                activity.start(client: client)
+                if ownsActivity { activity.start(client: client) }
             }
             if let target = router?.requestedHermesThread {
                 if !restored {
@@ -141,7 +145,7 @@ struct HermesHomeView: View {
         }
         .onDisappear {
             hermes.stop()
-            activity.stop()
+            if ownsActivity { activity.stop() }
         }
         .onChange(of: hermes.status?.agents) {
             if home.restore(agents: hermes.status?.agents) { sync() }

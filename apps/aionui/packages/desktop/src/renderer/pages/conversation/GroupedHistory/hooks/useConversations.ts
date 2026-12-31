@@ -54,7 +54,7 @@ const locateConversation = (
 };
 
 export const useConversations = () => {
-  const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>(() => readExpandedWorkspaces());
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState(readExpandedWorkspaces);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => readCollapsedSections());
   const { id } = useParams();
   const {
@@ -75,9 +75,8 @@ export const useConversations = () => {
 
   const { pinnedConversations, timelineSections } = groupedHistory;
 
-  // Track whether auto-expand has already been performed to avoid
-  // re-expanding workspaces after a user manually collapses them (#1156)
-  const hasAutoExpandedRef = useRef(false);
+  // Restoring a chat on reload must respect both its section and its project.
+  const initialChatRef = useRef(id);
   // Guard so the auto-expand + scroll for a given active id runs only once.
   // Reset when the active id changes so navigating back to a conversation
   // re-triggers, but manual collapses afterwards are not fought.
@@ -95,10 +94,11 @@ export const useConversations = () => {
   // Reveal + scroll the active conversation into view.
   // Depends on the grouped data because on a cold start (opening the app
   // directly on a conversation URL) the list loads asynchronously — we re-run
-  // once the target can be located, then expand its section/folder and scroll.
+  // once the target can be located. Only navigation opens closed folders.
   // Use double-RAF to wait for the newly expanded content (and async siblings
   // like CronJobSiderSection) to render before computing the scroll position.
   useEffect(() => {
+    if (id !== initialChatRef.current) initialChatRef.current = undefined;
     if (!id) {
       setActiveConversation(null);
       revealedIdRef.current = null;
@@ -115,17 +115,17 @@ export const useConversations = () => {
     if (!location) return; // data not loaded yet; effect re-runs when it arrives
     revealedIdRef.current = id;
 
-    // Expand the containing section if collapsed.
-    setCollapsedSections((prev) => {
-      if (!prev.has(location.section)) return prev;
-      const next = new Set(prev);
-      next.delete(location.section);
-      return next;
-    });
-    // Expand the containing project folder if collapsed.
-    if (location.workspace) {
+    if (id !== initialChatRef.current) {
+      setCollapsedSections((prev) => {
+        if (!prev.has(location.section)) return prev;
+        const next = new Set(prev);
+        next.delete(location.section);
+        return next;
+      });
       const workspace = location.workspace;
-      setExpandedWorkspaces((prev) => (prev.includes(workspace) ? prev : [...prev, workspace]));
+      if (workspace) {
+        setExpandedWorkspaces((prev) => (!prev || prev.includes(workspace) ? prev : [...prev, workspace]));
+      }
     }
 
     let cancelled = false;
@@ -147,8 +147,20 @@ export const useConversations = () => {
     };
   }, [clearCompletionUnread, clearManualUnread, id, setActiveConversation, pinnedConversations, timelineSections]);
 
-  // Persist workspace expansion state
+  // Only default to open on first use. History can arrive in batches, so
+  // never prune a saved folder just because it is absent from this snapshot.
   useEffect(() => {
+    if (expandedWorkspaces !== null) return;
+    const workspaces = timelineSections.flatMap((section) =>
+      section.items.flatMap((item) =>
+        item.type === 'workspace' && item.workspaceGroup ? [item.workspaceGroup.workspace] : []
+      )
+    );
+    if (workspaces.length) setExpandedWorkspaces(workspaces);
+  }, [expandedWorkspaces, timelineSections]);
+
+  useEffect(() => {
+    if (expandedWorkspaces === null) return;
     try {
       localStorage.setItem(WORKSPACE_EXPANSION_STORAGE_KEY, JSON.stringify(expandedWorkspaces));
     } catch {
@@ -167,50 +179,12 @@ export const useConversations = () => {
     }
   }, [collapsedSections]);
 
-  // Auto-expand all workspaces on first load only (#1156)
-  useEffect(() => {
-    if (hasAutoExpandedRef.current) return;
-    if (expandedWorkspaces.length > 0) {
-      hasAutoExpandedRef.current = true;
-      return;
-    }
-    const allWorkspaces: string[] = [];
-    timelineSections.forEach((section) => {
-      section.items.forEach((item) => {
-        if (item.type === 'workspace' && item.workspaceGroup) {
-          allWorkspaces.push(item.workspaceGroup.workspace);
-        }
-      });
-    });
-    if (allWorkspaces.length > 0) {
-      setExpandedWorkspaces(allWorkspaces);
-      hasAutoExpandedRef.current = true;
-    }
-  }, [timelineSections]);
-
-  // Remove stale workspace entries that no longer exist in the data
-  useEffect(() => {
-    const currentWorkspaces = new Set<string>();
-    timelineSections.forEach((section) => {
-      section.items.forEach((item) => {
-        if (item.type === 'workspace' && item.workspaceGroup) {
-          currentWorkspaces.add(item.workspaceGroup.workspace);
-        }
-      });
-    });
-    if (currentWorkspaces.size === 0) return;
-    setExpandedWorkspaces((prev) => {
-      const filtered = prev.filter((ws) => currentWorkspaces.has(ws));
-      return filtered.length === prev.length ? prev : filtered;
-    });
-  }, [timelineSections]);
-
   const handleToggleWorkspace = useCallback((workspace: string) => {
     setExpandedWorkspaces((prev) => {
-      if (prev.includes(workspace)) {
+      if (prev?.includes(workspace)) {
         return prev.filter((item) => item !== workspace);
       }
-      return [...prev, workspace];
+      return [...(prev ?? []), workspace];
     });
   }, []);
 
@@ -225,7 +199,7 @@ export const useConversations = () => {
     isManualUnread,
     markManualUnread,
     clearManualUnread,
-    expandedWorkspaces,
+    expandedWorkspaces: expandedWorkspaces ?? [],
     pinnedConversations,
     timelineSections,
     handleToggleWorkspace,

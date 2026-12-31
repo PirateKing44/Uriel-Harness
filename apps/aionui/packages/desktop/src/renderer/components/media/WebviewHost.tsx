@@ -7,7 +7,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Left, Right, Refresh, Loading } from '@icon-park/react';
+import { Button } from '@arco-design/web-react';
 import { ipcBridge } from '@/common';
+import { isElectronDesktop, openExternalUrl } from '@/renderer/utils/platform';
 import { InternalNavTracker, shouldResetHistoryForUrlProp } from './webviewHistory';
 
 export interface WebviewHostProps {
@@ -46,13 +48,22 @@ export interface WebviewHostProps {
 
 const MIN_ZOOM_FACTOR = 0.75;
 const MAX_ZOOM_FACTOR = 1.5;
+const REMOTE_FRAME_TIMEOUT_MS = 8_000;
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol, username, password } = new URL(value);
+    return !username && !password && (protocol === 'http:' || protocol === 'https:');
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Shared webview host component — extracted from URLViewer.
  *
  * Features:
- * - Link/window.open/form interception → internal navigation
- * - Self-managed history stacks (back / forward)
+ * - Sandboxed web frames on browser clients and native history on Electron
  * - Loading indicator
  * - Partition support for cache isolation
  * - Optional navigation bar (hidden by default for embedded use)
@@ -89,9 +100,23 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
   // Navigation state
   const [currentUrl, setCurrentUrl] = useState(url);
   const [inputUrl, setInputUrl] = useState(url);
-  const [isLoading, setIsLoading] = useState(true);
+  const [nativeLoading, setIsLoading] = useState(true);
   const [zoomFactor, setZoomFactor] = useState(1);
   const [webviewReady, setWebviewReady] = useState(false);
+  const [remoteFrameState, setRemoteFrameState] = useState<'loading' | 'loaded' | 'failed'>('loading');
+  const [remoteFrameKey, setRemoteFrameKey] = useState(0);
+  const remoteFrameTimerRef = useRef<number | null>(null);
+  const canUseNativeWebview = isElectronDesktop();
+  const isLoading = canUseNativeWebview ? nativeLoading : remoteFrameState === 'loading';
+  const canUseRemoteFrame = !canUseNativeWebview && isHttpUrl(currentUrl);
+  const remoteFrameAllowsSameOrigin = (() => {
+    if (!canUseRemoteFrame || typeof window === 'undefined') return false;
+    try {
+      return new URL(currentUrl).origin !== window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
 
   // 最近由本组件内部触发的导航地址集合。
   //
@@ -155,6 +180,29 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
     autoFitPendingRef.current = isStarOfficeUrl(url);
   }, [url]);
 
+  // Remote Uriel runs in a normal browser (including the Electron remote client,
+  // which intentionally has webviewTag disabled). An iframe is the least
+  // privileged in-panel option there. Cross-origin frames do not expose a useful
+  // error event when X-Frame-Options/CSP blocks them, so the timeout prevents a
+  // permanently empty panel and gives the user a clear escape hatch.
+  useEffect(() => {
+    if (canUseNativeWebview || !isHttpUrl(currentUrl)) {
+      setRemoteFrameState('loaded');
+      return;
+    }
+
+    setRemoteFrameState('loading');
+    onTitleChangeRef.current?.(new URL(currentUrl).host);
+    remoteFrameTimerRef.current = window.setTimeout(() => {
+      remoteFrameTimerRef.current = null;
+      setRemoteFrameState('failed');
+    }, REMOTE_FRAME_TIMEOUT_MS);
+    return () => {
+      if (remoteFrameTimerRef.current !== null) window.clearTimeout(remoteFrameTimerRef.current);
+      remoteFrameTimerRef.current = null;
+    };
+  }, [canUseNativeWebview, currentUrl, remoteFrameKey]);
+
   useEffect(() => {
     const webviewEl = webviewRef.current as any;
     if (!webviewReady || !webviewEl?.setZoomFactor) return;
@@ -175,7 +223,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
   const navigateToWithHistory = useCallback(
     (targetUrl: string) => {
       const webviewEl = webviewRef.current;
-      if (!webviewEl || !targetUrl) return;
+      if (!targetUrl) return;
       if (targetUrl === currentUrl) return;
 
       // 标记为内部导航，避免 url prop 回环触发历史重置
@@ -184,9 +232,13 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       setCurrentUrl(targetUrl);
       setInputUrl(targetUrl);
 
-      webviewEl.src = targetUrl;
+      if (canUseNativeWebview && webviewEl) {
+        webviewEl.src = targetUrl;
+      } else {
+        setRemoteFrameKey((key) => key + 1);
+      }
     },
-    [currentUrl]
+    [canUseNativeWebview, currentUrl]
   );
 
   // Webview event listeners
@@ -208,63 +260,8 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       setCanGoForward(Boolean(webviewEl.canGoForward?.()));
     };
 
-    // Inject script to intercept links / window.open / form submissions
-    const injectClickInterceptor = () => {
-      webviewEl
-        .executeJavaScript(
-          `
-        (function() {
-          if (window.__webviewHostInjected) return;
-          window.__webviewHostInjected = true;
-
-          document.addEventListener('click', function(e) {
-            let target = e.target;
-            while (target && target.tagName !== 'A') {
-              target = target.parentElement;
-            }
-            if (target && target.tagName === 'A') {
-              const href = target.href;
-              if (href && /^https?:/i.test(href)) {
-                e.preventDefault();
-                e.stopPropagation();
-                window.postMessage({ type: '__WEBVIEW_HOST_NAVIGATE__', url: href }, '*');
-              }
-            }
-          }, true);
-
-          const originalOpen = window.open;
-          window.open = function(url) {
-            if (url && /^https?:/i.test(url)) {
-              window.postMessage({ type: '__WEBVIEW_HOST_NAVIGATE__', url: url }, '*');
-              return null;
-            }
-            return originalOpen.apply(this, arguments);
-          };
-
-          document.addEventListener('submit', function(e) {
-            const form = e.target;
-            if (form && form.action && /^https?:/i.test(form.action)) {
-              e.preventDefault();
-              window.postMessage({ type: '__WEBVIEW_HOST_NAVIGATE__', url: form.action }, '*');
-            }
-          }, true);
-        })();
-        true;
-      `
-        )
-        .catch(() => {});
-    };
-
     const handleConsoleMessage = (event: Electron.ConsoleMessageEvent) => {
       try {
-        if (event.message.includes('__WEBVIEW_HOST_NAVIGATE__')) {
-          const match = event.message.match(/"url":"([^"]+)"/);
-          if (match && match[1]) {
-            navigateToWithHistory(match[1]);
-          }
-          return;
-        }
-
         if (event.message.includes('__AIONUI_WEBVIEW_ZOOM__')) {
           const match = event.message.match(/"deltaY":(-?\d+(\.\d+)?)/);
           if (match && match[1]) {
@@ -299,7 +296,6 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
     const handleDomReady = () => {
       setWebviewReady(true);
       syncNavState();
-      injectClickInterceptor();
 
       /**
        * 把这个 webview 的 webContents id 报给主进程，让单目标 CDP 通道附加到它。
@@ -338,20 +334,6 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
             document.head.appendChild(viewport);
           }
         })();
-        true;
-      `
-        )
-        .catch(() => {});
-
-      // Set up message listener inside webview
-      webviewEl
-        .executeJavaScript(
-          `
-        window.addEventListener('message', function(e) {
-          if (e.data && e.data.type === '__WEBVIEW_HOST_NAVIGATE__') {
-            console.log('__WEBVIEW_HOST_NAVIGATE__', JSON.stringify(e.data));
-          }
-        });
         true;
       `
         )
@@ -459,7 +441,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       webviewEl.removeEventListener('page-title-updated', handlePageTitleUpdated as EventListener);
       webviewEl.removeEventListener('page-favicon-updated', handlePageFaviconUpdated as EventListener);
     };
-  }, [navigateToWithHistory, currentUrl, onDidFinishLoad, onDidFailLoad, isStarOfficeUrl]);
+  }, [currentUrl, onDidFinishLoad, onDidFailLoad, isStarOfficeUrl]);
 
   // Resize observer for content area
   useEffect(() => {
@@ -558,8 +540,32 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
 
   // Refresh
   const handleRefresh = useCallback(() => {
+    if (!canUseNativeWebview) {
+      setRemoteFrameState('loading');
+      setRemoteFrameKey((key) => key + 1);
+      return;
+    }
     webviewRef.current?.reload();
-  }, []);
+  }, [canUseNativeWebview]);
+
+  const handleRemoteFrameLoad = useCallback(() => {
+    if (remoteFrameTimerRef.current !== null) window.clearTimeout(remoteFrameTimerRef.current);
+    remoteFrameTimerRef.current = null;
+    setRemoteFrameState('loaded');
+    onDidFinishLoad?.();
+  }, [onDidFinishLoad]);
+
+  const handleRemoteFrameError = useCallback(() => {
+    if (remoteFrameTimerRef.current !== null) window.clearTimeout(remoteFrameTimerRef.current);
+    remoteFrameTimerRef.current = null;
+    setRemoteFrameState('failed');
+    onDidFailLoad?.(-2, 'The page could not be embedded');
+  }, [onDidFailLoad]);
+
+  const handleOpenExternally = useCallback(() => {
+    if (!isHttpUrl(currentUrl)) return;
+    void openExternalUrl(currentUrl).catch(() => setRemoteFrameState('failed'));
+  }, [currentUrl]);
 
   // URL bar submit
   const handleUrlSubmit = useCallback(
@@ -609,7 +615,6 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
    * directly reachable by untrusted pages.
    */
   const webviewAttrs: Record<string, string> = {
-    allowpopups: 'false',
     webpreferences: 'contextIsolation=yes, nodeIntegration=no, nativeWindowOpen=no',
   };
   if (partition) {
@@ -720,22 +725,26 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
       {/* Navigation bar (optional) */}
       {showNavBar && (
         <div className='aion-url-viewer-toolbar flex items-center gap-6px h-40px px-10px bg-bg-2 border-b border-border-1 flex-shrink-0'>
-          <button
-            onClick={handleGoBack}
-            disabled={!canGoBack}
-            className='toolbar-btn icon-btn'
-            title={t('common.historyBack')}
-          >
-            <Left theme='outline' size={16} />
-          </button>
-          <button
-            onClick={handleGoForward}
-            disabled={!canGoForward}
-            className='toolbar-btn icon-btn'
-            title={t('common.forward')}
-          >
-            <Right theme='outline' size={16} />
-          </button>
+          {canUseNativeWebview && (
+            <>
+              <button
+                onClick={handleGoBack}
+                disabled={!canGoBack}
+                className='toolbar-btn icon-btn'
+                title={t('common.historyBack')}
+              >
+                <Left theme='outline' size={16} />
+              </button>
+              <button
+                onClick={handleGoForward}
+                disabled={!canGoForward}
+                className='toolbar-btn icon-btn'
+                title={t('common.forward')}
+              >
+                <Right theme='outline' size={16} />
+              </button>
+            </>
+          )}
           <button onClick={handleRefresh} className='toolbar-btn icon-btn' title={t('common.refresh')}>
             {isLoading ? (
               <Loading theme='outline' size={16} className='animate-spin' />
@@ -754,7 +763,7 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
               <span className='toolbar-chip'>{Math.round(zoomFactor * 100)}%</span>
             </div>
           )}
-          <form onSubmit={handleUrlSubmit} className='flex-1 ms-2px'>
+          <form onSubmit={handleUrlSubmit} className='flex-1 min-w-0 ms-2px'>
             <input
               type='text'
               value={inputUrl}
@@ -765,6 +774,11 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
               placeholder={t('preview.browser.addressPlaceholder')}
             />
           </form>
+          {isHttpUrl(currentUrl) && (
+            <Button type='text' size='mini' onClick={handleOpenExternally}>
+              {t('common.openInSystemBrowser')}
+            </Button>
+          )}
         </div>
       )}
 
@@ -782,16 +796,63 @@ const WebviewHost: React.FC<WebviewHostProps> = ({
         style={{ minHeight: 0 }}
         onWheel={handleOuterWheelZoom}
       >
-        <webview
-          ref={webviewRef as any}
-          src={currentUrl}
-          className='border-0 absolute start-0 top-0'
-          style={{
-            opacity: !showNavBar && isLoading ? 0 : 1,
-            transition: 'opacity 150ms ease-in',
-          }}
-          {...webviewAttrs}
-        />
+        {canUseNativeWebview ? (
+          <webview
+            ref={webviewRef as any}
+            src={currentUrl}
+            className='border-0 absolute start-0 top-0'
+            style={{
+              opacity: !showNavBar && isLoading ? 0 : 1,
+              transition: 'opacity 150ms ease-in',
+            }}
+            {...webviewAttrs}
+          />
+        ) : canUseRemoteFrame ? (
+          <>
+            <iframe
+              key={`${currentUrl}:${remoteFrameKey}`}
+              title={new URL(currentUrl).host}
+              src={currentUrl}
+              className='absolute inset-0 h-full w-full border-0 bg-bg-1'
+              sandbox={`allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-scripts allow-downloads${
+                remoteFrameAllowsSameOrigin ? ' allow-same-origin' : ''
+              }`}
+              allowFullScreen
+              referrerPolicy='strict-origin-when-cross-origin'
+              onLoad={handleRemoteFrameLoad}
+              onError={handleRemoteFrameError}
+              style={{ visibility: remoteFrameState === 'failed' ? 'hidden' : 'visible' }}
+            />
+            {remoteFrameState === 'failed' && (
+              <div className='absolute inset-0 flex items-center justify-center bg-bg-1 px-24px'>
+                <div className='max-w-420px text-center'>
+                  <div role='alert' className='text-16px font-medium text-t-primary'>
+                    {t('preview.browser.pageUnavailable')}
+                  </div>
+                  <div className='mt-8px break-words text-13px text-t-secondary'>
+                    {t('preview.browser.pageUnavailableDesc')}
+                  </div>
+                  <div className='mt-16px flex justify-center gap-8px'>
+                    <Button size='small' onClick={handleRefresh}>
+                      {t('common.retry')}
+                    </Button>
+                    <Button size='small' type='primary' onClick={handleOpenExternally}>
+                      {t('common.openInSystemBrowser')}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        ) : currentUrl === 'about:blank' ? null : (
+          <div className='absolute inset-0 flex items-center justify-center bg-bg-1 px-24px'>
+            <div className='max-w-420px text-center'>
+              <div role='alert' className='text-16px font-medium text-t-primary'>
+                {t('messages.openLinkFailed')}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

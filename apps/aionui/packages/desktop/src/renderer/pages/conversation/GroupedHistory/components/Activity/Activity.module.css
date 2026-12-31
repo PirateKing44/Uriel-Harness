@@ -14,12 +14,13 @@
 }
 .sheetTitle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 22px;
 }
-.sheet h1 {
+.sheetTitle h1 {
   font-size: 25px;
   font-weight: 680;
   letter-spacing: -0.035em;
@@ -75,7 +76,7 @@
   color: var(--accent);
 }
 .running {
-  color: var(--work-dot);
+  color: var(--work-dot, var(--unread-dot));
 }
 .completed {
   color: var(--ok);
@@ -219,7 +220,7 @@
   .sheet {
     padding: 14px 16px 32px;
   }
-  .sheet h1 {
+  .sheetTitle h1 {
     font-size: 21px;
   }
   .sheetTitle {
@@ -277,11 +278,61 @@
     font-size: 12px;
     padding-inline: 8px;
   }
-  .sheet h1 {
+  .sheetTitle h1 {
     font-size: 19px;
   }
   .filters button {
     font-size: 12px;
     padding-inline: 3px;
+  }
+}
+.boardSheet {
+  box-sizing: border-box;
+  padding: 22px clamp(16px, 2.5cqi, 38px) 20px;
+  height: 100%;
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+}
+.boardSheet .sheetTitle {
+  margin-bottom: 10px;
+}
+.viewSwitch {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 11px;
+}
+.sheetTitle .viewSwitch button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-inline: 11px;
+  font-size: 13px;
+  font-weight: 570;
+  color: var(--sub);
+  border-radius: 8px;
+}
+.sheetTitle .viewSwitch button[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 1px 4px var(--color-fill-3);
+  color: var(--ink);
+}
+@container (max-width:620px) {
+  .boardSheet {
+    padding: 14px 16px;
+  }
+  .sheet .filter {
+    display: none;
+  }
+  .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sheetTitle .viewSwitch button {
+    padding-inline: 8px;
+    min-height: 36px;
   }
 }

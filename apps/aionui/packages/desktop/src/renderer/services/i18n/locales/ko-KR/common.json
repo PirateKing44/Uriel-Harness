@@ -11,7 +11,23 @@
     "allActivity": "모든 활동",
     "shortAll": "전체",
     "approval": "승인 필요",
-    "decision": "결정 필요"
+    "decision": "결정 필요",
+    "board": {
+      "list": "목록",
+      "title": "보드",
+      "queue": "대기열",
+      "inProgress": "진행 중",
+      "needsReview": "검토 필요",
+      "complete": "완료",
+      "move": "{{name}} 이동",
+      "auto": "활동 따르기",
+      "drop": "여기에 카드를 놓으세요",
+      "hint": "카드를 드래그하여 작업을 정리하세요. 카드를 이동해도 에이전트가 수행 중인 작업은 바뀌지 않습니다.",
+      "loadError": "보드를 불러오지 못했습니다.",
+      "saveError": "이동을 저장하지 못했습니다. 다시 시도하세요.",
+      "retry": "다시 시도",
+      "manual": "수동 배치"
+    }
   },
   "send": "전송",
   "cancel": "취소",

@@ -1,4 +1,5 @@
 {
+  "visualUnavailable": "نمایش این تصویر ممکن نیست.",
   "fileChanges": "تغییرات فایل",
   "fileChangesCount": "{{count}} تغییر فایل",
   "fileChangesCount_one": "{{count}} تغییر فایل",

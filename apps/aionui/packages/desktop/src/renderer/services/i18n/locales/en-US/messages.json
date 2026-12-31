@@ -1,4 +1,5 @@
 {
+  "visualUnavailable": "This visual is unavailable.",
   "fileChanges": "File Changes",
   "fileChangesCount": "{{count}} File Changes",
   "fileChangesCount_one": "{{count}} File Change",

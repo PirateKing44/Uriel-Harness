@@ -564,6 +564,19 @@ body[arco-theme='dark'] .arco-message-error {
   }
 }
 
+/* New Chat loads without sendbox.css. Keep both desktop composers and the
+   mention overlay aligned with reply text, even before preferences load.
+   The overlay also has inline measurements from the last keystroke. */
+@media (min-width: 768px) {
+  .guid-input-card-shell .arco-textarea,
+  .sendbox-panel .sendbox-highlight-container :is(.arco-textarea, .sendbox-highlight-layer) {
+    font-size: var(--chat-font-size, 14px) !important;
+    font-weight: 450;
+    letter-spacing: -0.003em !important;
+    line-height: 24px;
+  }
+}
+
 /* Guid (homepage) mobile: cap model / permission pills so long values
  * truncate instead of pushing the `+` and send buttons off-screen.
  * Driven by LayoutContext.isMobile (data-mobile attribute) so it fires

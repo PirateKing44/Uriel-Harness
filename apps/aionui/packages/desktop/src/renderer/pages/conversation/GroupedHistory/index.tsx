@@ -46,6 +46,7 @@ import { unregisterProject, useProjectRegistry } from './hooks/useProjectRegistr
 import NewProjectModal from './NewProjectModal';
 import type { ConversationRowProps, WorkspaceGroupedHistoryProps } from './types';
 import { conversationArchiveActivity } from './utils/archiveActivity';
+import { chatStatus } from './utils/chatStatus';
 import { findUnplacedProjects, orderProjects } from './utils/projectOrder';
 
 type ProjectGroup = {
@@ -423,12 +424,28 @@ const WorkspaceGroupedHistory: React.FC<WorkspaceGroupedHistoryProps> = ({
 
   const renderProjectFolder = (group: ProjectGroup, pinned: boolean) => {
     const displayName = projectNames.displayName(group.workspace, group.displayName);
+    // Include chats hidden by the accordion or the three-row preview. Manual unread is a bookmark.
+    const attention = new Set<string>();
+    for (const { id: chatId } of group.conversations) {
+      const waiting = isConversationWaitingConfirmation(chatId);
+      const completed = hasCompletionUnread(chatId);
+      if (!waiting && !completed) continue;
+      const status = chatStatus({
+        pendingInteraction: waiting ? (getPendingInteraction(chatId) ?? 'approval') : undefined,
+        running: isConversationGenerating(chatId),
+        completed,
+      });
+      if (status.state === 'warning' || status.state === 'done') {
+        attention.add(t(`conversation.history.status.${status.labelKey}`));
+      }
+    }
     return (
       <ProjectFolder
         key={group.workspace}
         sortId={projectKey(group)}
         workspace={group.workspace}
         displayName={displayName}
+        attentionLabel={[...attention].join(' · ')}
         conversations={group.conversations}
         teams={teamsByWorkspace.get(projectKey(group)) ?? []}
         showAll={fullHistoryWorkspaces.has(group.workspace)}

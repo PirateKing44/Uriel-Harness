@@ -11,7 +11,23 @@
     "allActivity": "全部动态",
     "shortAll": "全部",
     "approval": "需要审批",
-    "decision": "需要决定"
+    "decision": "需要决定",
+    "board": {
+      "list": "列表",
+      "title": "看板",
+      "queue": "队列",
+      "inProgress": "进行中",
+      "needsReview": "待审核",
+      "complete": "已完成",
+      "move": "移动 {{name}}",
+      "auto": "跟随动态",
+      "drop": "将卡片放在此处",
+      "hint": "拖动卡片来组织工作。移动卡片不会改变代理正在执行的操作。",
+      "loadError": "无法加载看板。",
+      "saveError": "无法保存移动操作。请重试。",
+      "retry": "重试",
+      "manual": "手动放置"
+    }
   },
   "send": "发送",
   "cancel": "取消",

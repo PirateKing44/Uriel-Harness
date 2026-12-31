@@ -147,6 +147,8 @@
     "installHint": "請從官方 iOfficeAI/OfficeCLI releases 頁面安裝 OfficeCLI"
   },
   "browser": {
+    "pageUnavailable": "無法載入此頁面",
+    "pageUnavailableDesc": "請檢查網路連線或在瀏覽器中開啟網站。部分網站會封鎖嵌入式瀏覽。",
     "newTab": "新增標籤頁",
     "addressPlaceholder": "輸入網址或搜尋內容",
     "agentActiveTooltip": "Agent 正在操作此標籤頁",

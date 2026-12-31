@@ -11,7 +11,23 @@
     "allActivity": "Toda la actividad",
     "shortAll": "Todo",
     "approval": "Se necesita aprobación",
-    "decision": "Se necesita una decisión"
+    "decision": "Se necesita una decisión",
+    "board": {
+      "list": "Lista",
+      "title": "Tablero",
+      "queue": "Cola",
+      "inProgress": "En curso",
+      "needsReview": "Requiere revisión",
+      "complete": "Completado",
+      "move": "Mover {{name}}",
+      "auto": "Seguir la actividad",
+      "drop": "Suelta una tarjeta aquí",
+      "hint": "Arrastra las tarjetas para organizar el trabajo. Mover una tarjeta no cambiará lo que está haciendo un agente.",
+      "loadError": "No se pudo cargar el tablero.",
+      "saveError": "No se pudo guardar el movimiento. Inténtalo de nuevo.",
+      "retry": "Reintentar",
+      "manual": "Colocado manualmente"
+    }
   },
   "send": "Enviar",
   "cancel": "Cancelar",

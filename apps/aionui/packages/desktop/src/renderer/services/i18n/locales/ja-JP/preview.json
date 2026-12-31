@@ -147,6 +147,8 @@
     "installHint": "公式 iOfficeAI/OfficeCLI releases ページから OfficeCLI をインストールしてください"
   },
   "browser": {
+    "pageUnavailable": "ページを読み込めませんでした",
+    "pageUnavailableDesc": "接続を確認するか、ブラウザーでサイトを開いてください。埋め込み表示を制限するサイトもあります。",
     "newTab": "新しいタブ",
     "addressPlaceholder": "URL を入力または検索",
     "agentActiveTooltip": "エージェントがこのタブを操作しています",

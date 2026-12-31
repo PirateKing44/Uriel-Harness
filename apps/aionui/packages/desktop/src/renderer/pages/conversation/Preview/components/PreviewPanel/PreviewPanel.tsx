@@ -36,6 +36,9 @@ import HTMLRenderer from '../renderers/HTMLRenderer';
 import ImagePreview from '../viewers/ImageViewer';
 import MarkdownEditor from '../editors/MarkdownEditor';
 import MarkdownPreview from '../viewers/MarkdownViewer';
+import MediaViewer, { CopyReviewLink } from '../MediaReview/MediaViewer';
+import { reviewLink, mediaFromLink } from '../MediaReview/mediaLinks';
+import { buildFileStreamUrl } from '@/renderer/utils/file/fileUrls';
 import PDFPreview from '../viewers/PDFViewer';
 import OfficeDocPreview from '../viewers/OfficeDocViewer';
 import PptViewer from '../viewers/PptViewer';
@@ -639,6 +642,7 @@ const PreviewPanel: React.FC = () => {
   };
   const isMarkdown = content_type === 'markdown';
   const isHTML = content_type === 'html';
+  const fileLink = metadata?.fileRef && reviewLink(metadata.fileRef);
   const isEditable = metadata?.editable !== false; // 默认可编辑 / Default editable
 
   // 「在系统中打开」：有 file_path 或有 fileRef 都能打开。
@@ -661,6 +665,7 @@ const PreviewPanel: React.FC = () => {
   );
 
   const showOpenInSystemButton =
+    (!fileLink || isElectronDesktop()) &&
     canOpenInSystem(Boolean(metadata?.file_path), metadata?.fileRef) &&
     shouldOfferOpenInSystem(content_type, Boolean(metadata?.oversized), FILE_TYPES_WITH_BUILTIN_OPEN);
 
@@ -668,6 +673,15 @@ const PreviewPanel: React.FC = () => {
   const handleDownload = useCallback(async () => {
     try {
       const rawFileName = metadata?.file_name || `${content_type}-${Date.now()}`;
+
+      if (fileLink && metadata?.fileRef) {
+        // Let the browser stream large originals directly to disk.
+        const download = document.createElement('a');
+        download.href = buildFileStreamUrl(metadata.fileRef);
+        download.download = rawFileName;
+        download.click();
+        return;
+      }
 
       // 超限 tab 的内容从未被读取（content === ''）。若继续往下走，会走到
       // downloadTextContent('') 导出一个 0 字节空文件 —— 用户以为下载成功，
@@ -772,6 +786,7 @@ const PreviewPanel: React.FC = () => {
   }, [
     content,
     content_type,
+    fileLink,
     metadata?.file_name,
     metadata?.file_path,
     metadata?.fileRef,
@@ -837,7 +852,7 @@ const PreviewPanel: React.FC = () => {
 
   const renderMissingFile = () => {
     const filePath = metadata?.file_path;
-    const externalHref = filePath ? toLocalFileHref(filePath) : undefined;
+    const externalHref = filePath && isElectronDesktop() ? toLocalFileHref(filePath) : undefined;
 
     return (
       <div className='flex flex-1 flex-col items-center justify-center gap-10px px-24px text-center'>
@@ -904,6 +919,24 @@ const PreviewPanel: React.FC = () => {
   // 渲染预览内容 / Render preview content
   const renderContent = () => {
     if (metadata?.missingFile) return renderMissingFile();
+    if (content_type === 'url') {
+      const media = mediaFromLink(content);
+      if (media) return <MediaViewer key={content} source={media} />;
+    }
+    if (
+      content_type === 'audio' ||
+      content_type === 'video' ||
+      (metadata?.fileRef &&
+        ((content_type === 'pdf' && !isElectronDesktop()) || (content_type === 'image' && !content)))
+    ) {
+      return (
+        <MediaViewer
+          key={activeTab.id + (metadata?.fileRef ? buildFileStreamUrl(metadata.fileRef) : '')}
+          tabId={activeTab.id}
+          source={{ kind: content_type, fileRef: metadata?.fileRef, name: metadata?.file_name || activeTab.title }}
+        />
+      );
+    }
     if (metadata?.oversized) return renderOversized();
     if (content_type === 'unsupported') return renderUnsupported();
 
@@ -1263,7 +1296,12 @@ const PreviewPanel: React.FC = () => {
             inspectMode={inspectMode}
             onInspectModeToggle={() => setInspectMode(!inspectMode)}
             leftExtra={toolbarExtras?.left}
-            rightExtra={toolbarExtras?.right}
+            rightExtra={
+              <>
+                {fileLink && <CopyReviewLink link={fileLink} />}
+                {toolbarExtras?.right}
+              </>
+            }
           />
         )}
 

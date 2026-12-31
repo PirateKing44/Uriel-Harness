@@ -53,6 +53,13 @@ struct ChatItemRow<Surface: ChatSurface>: View {
     let surface: Surface
 
     var body: some View {
+        // Give the lazy stack one layout child per id, even when a live
+        // message changes from an empty placeholder to a multi-block reply.
+        VStack(alignment: .leading, spacing: 0) { row }
+            .anchorPreference(key: TranscriptRowBounds.self, value: .bounds) { [$0] }
+    }
+
+    @ViewBuilder private var row: some View {
         switch item.kind {
         case let .message(message):
             ChatMessageView(message: message, id: item.id, surface: surface)
@@ -145,7 +152,7 @@ struct ChatMessageView<Surface: ChatSurface>: View {
             ForEach(Array(message.blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .markdown(text):
-                    MarkdownView(text)
+                    OpenUIReplyView(text: text)
                 case let .inlineImage(alt, source):
                     ReplyImageView(alt: alt, source: source, messageID: id)
                 case let .media(attachments):

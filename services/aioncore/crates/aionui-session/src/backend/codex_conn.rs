@@ -1773,11 +1773,6 @@ async fn reader_task(
                     continue;
                 };
 
-                // Fast output: record the service tier codex reports (thread
-                // start/resume/fork results, thread/settings/updated). Read-only on
-                // the frame; every frame still flows through the match below.
-                sniff_codex_service_tier(&frame, &discovered);
-
                 // A server-initiated REQUEST has BOTH `method` and `id`
                 // (reverse-RPC). A notification has `method` but no `id`. A
                 // response to our request has `id` + (`result`|`error`), no method.
@@ -1804,6 +1799,27 @@ async fn reader_task(
                         // server notification → SessionEvent(s)
                         let cur = turn_gen.load(Ordering::SeqCst);
                         let params = frame.get("params").unwrap_or(&Value::Null);
+                        // A child finishing must not spend the parent's one terminal or
+                        // overwrite its steering token. Filter before *any* session updates,
+                        // including the resume binding and service tier. Approval RPCs and
+                        // their resolutions are paired by request id across the process.
+                        // Codex 0.177.3 v2/{ThreadStarted,TurnStarted,TurnCompleted}Notification.json.
+                        let owner = if m == "thread/started" {
+                            params.pointer("/thread/id")
+                        } else {
+                            params.get("threadId")
+                        };
+                        if m != "serverRequest/resolved"
+                            && let Some(owner) = owner.and_then(Value::as_str)
+                            && thread_binding
+                                .lock()
+                                .await
+                                .as_deref()
+                                .is_some_and(|bound| bound != owner)
+                        {
+                            continue;
+                        }
+                        sniff_codex_service_tier(&frame, &discovered);
                         if m == "thread/started" {
                             // bind threadId (backend transport key, kept private).
                             if let Some(tid) = params.get("thread").and_then(|t| t.get("id")).and_then(Value::as_str) {
@@ -1961,6 +1977,7 @@ async fn reader_task(
                         }
                     }
                     _ => {
+                        sniff_codex_service_tier(&frame, &discovered);
                         // A response to one of OUR client requests (id + result/error,
                         // no method). GAP-A: claim the `turn/start` response — it is
                         // codex's synchronous "prompt accepted" receipt (carries
@@ -5922,6 +5939,103 @@ mod tests {
         assert!(
             !events.iter().any(|e| matches!(e, SessionEvent::MessageDelta { .. })),
             "completed frame must not double-emit, got: {events:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn parallel_children_cannot_finish_or_redirect_the_parent_turn() {
+        // Two helpers run concurrently. The user steers after the first finishes,
+        // and the final parent delta must precede the sole successful terminal.
+        let helpers = [
+            r#"{"method":"thread/started","params":{"thread":{"id":"a","parentThreadId":"main"}}}"#,
+            r#"{"method":"turn/started","params":{"threadId":"a","turn":{"id":"ta"}}}"#,
+            r#"{"method":"turn/started","params":{"threadId":"b","turn":{"id":"tb"}}}"#,
+            r#"{"method":"item/agentMessage/delta","params":{"threadId":"b","turnId":"tb","itemId":"x","delta":"child"}}"#,
+            r#"{"method":"thread/status/changed","params":{"threadId":"b","status":{"type":"idle"}}}"#,
+            r#"{"method":"turn/completed","params":{"threadId":"b","turn":{"id":"tb","status":"completed"}}}"#,
+            r#"{"method":"item/agentMessage/delta","params":{"threadId":"main","turnId":"tm","itemId":"m","delta":"working"}}"#,
+        ];
+        let finish = [
+            r#"{"id":1,"result":{"turnId":"tm"}}"#,
+            r#"{"method":"error","params":{"threadId":"a","turnId":"ta","willRetry":false,"error":{"message":"failed"}}}"#,
+            r#"{"method":"turn/completed","params":{"threadId":"a","turn":{"id":"ta","status":"failed"}}}"#,
+            r#"{"method":"item/agentMessage/delta","params":{"threadId":"main","turnId":"tm","itemId":"m2","delta":"done"}}"#,
+            r#"{"method":"turn/completed","params":{"threadId":"main","turn":{"id":"tm","status":"completed"}}}"#,
+        ];
+        let fake = fake_with_binding("main", Some("tm")).with_gated_segments(vec![
+            format!("{}\n", helpers.join("\n")).into_bytes(),
+            format!("{}\n", finish.join("\n")).into_bytes(),
+        ]);
+        let release = fake.segment_releaser();
+        let captured = fake.captured_stdin();
+        let backend = CodexSessionBackend::build_with_io("parallel", Box::new(fake)).await;
+        let mut events = backend.events();
+        backend.mark_turn_in_flight_for_test();
+        release();
+        let mut output = Vec::new();
+        let mut terminals = 0;
+        while let Some(env) = tokio::time::timeout(std::time::Duration::from_secs(3), events.next())
+            .await
+            .unwrap()
+        {
+            match env.event {
+                SessionEvent::BackendBound {
+                    backend_session_id: Some(id),
+                } => assert_eq!(id, "main"),
+                SessionEvent::BackendTurnBound { backend_turn_id } => assert_eq!(backend_turn_id, "tm"),
+                SessionEvent::MessageDelta { text, .. } => {
+                    if text == "working" {
+                        assert!(backend.turn_in_flight.load(Ordering::SeqCst));
+                        let steer = backend.dispatch(Command::Steer {
+                            content: vec![ContentBlock::Text("follow up".into())],
+                            client_msg_id: Some("follow-up".into()),
+                        });
+                        let (result, ()) = tokio::join!(steer, async {
+                            let frame: Value = serde_json::from_str(&captured_str(&captured).await).unwrap();
+                            assert_eq!(frame["params"]["threadId"], "main");
+                            assert_eq!(frame["params"]["expectedTurnId"], "tm");
+                            release();
+                        });
+                        assert_eq!(result.unwrap().admission, Admission::NoTurn);
+                    }
+                    output.push(text);
+                }
+                SessionEvent::TurnResult { is_error, .. } => {
+                    assert!(!is_error);
+                    assert_eq!(output, ["working", "done"]);
+                    terminals += 1;
+                }
+                SessionEvent::Detached { .. } => break,
+                _ => {}
+            }
+        }
+        assert_eq!(terminals, 1);
+        assert!(!backend.turn_in_flight.load(Ordering::SeqCst));
+        assert!(backend.active_turn_id.lock().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn child_approval_and_parent_roster_updates_survive_thread_filtering() {
+        let events = drive_codex(&[
+            r#"{"method":"thread/started","params":{"thread":{"id":"main"}}}"#,
+            r#"{"method":"item/completed","params":{"threadId":"main","turnId":"tm","item":{"type":"collabAgentToolCall","id":"spawn","tool":"spawnAgent","status":"completed","senderThreadId":"main","receiverThreadIds":["a"],"agentsStates":{"a":{"status":"running"}}}}}"#,
+            r#"{"method":"item/commandExecution/requestApproval","id":7,"params":{"threadId":"a","turnId":"ta","itemId":"cmd"}}"#,
+            r#"{"method":"serverRequest/resolved","params":{"threadId":"a","requestId":7}}"#,
+        ]).await;
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, SessionEvent::SubagentUpdate { r#ref, .. } if r#ref == "a"))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, SessionEvent::Permission { request_id, .. } if request_id == "7"))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, SessionEvent::PermissionResolved { request_id, .. } if request_id == "7"))
         );
     }
 

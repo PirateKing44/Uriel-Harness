@@ -147,6 +147,8 @@
     "installHint": "Assurez-vous qu'officecli est installé : npm run postinstall"
   },
   "browser": {
+    "pageUnavailable": "Impossible de charger cette page",
+    "pageUnavailableDesc": "Vérifiez votre connexion ou ouvrez le site dans votre navigateur. Certains sites bloquent les vues intégrées.",
     "newTab": "Nouvel onglet",
     "addressPlaceholder": "Saisissez une URL ou recherchez",
     "agentActiveTooltip": "L'agent utilise cet onglet",

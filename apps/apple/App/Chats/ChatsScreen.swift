@@ -44,7 +44,10 @@ struct ChatsScreen: View {
             NavigationStack(path: $router.path) {
                 ChatsList(splitView: false)
                     .navigationDestination(for: ChatDestination.self) { destination in
+                        // Activity can replace a chat at the same stack depth.
+                        // Keep the transcript, draft and loading tasks with their destination.
                         ChatDestinationView(destination: destination)
+                            .id(destination)
                     }
             }
         }
@@ -129,6 +132,9 @@ private struct ChatsList: View {
     @State private var scheduleChatID: String?
     @State private var messageHits: [MessageHit] = []
     @State private var messageHitsQuery = ""
+    /// Each project's compact preview is independent, as on the desktop
+    /// sidebar. It intentionally starts compact again on a new app session.
+    @State private var fullHistoryWorkspaces: Set<String> = []
 
     private var isSearching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -545,17 +551,37 @@ private struct ChatsList: View {
     @ViewBuilder
     private func projectRow(_ section: ChatListSection) -> some View {
         if let workspace = section.workspace {
+            let showsFullHistory = isSearching || fullHistoryWorkspaces.contains(workspace)
+            let visibleTeams = ChatListLayout.projectPreview(section.teams, expanded: showsFullHistory)
+            let visibleChats = ChatListLayout.projectPreview(section.conversations, expanded: showsFullHistory)
+            let hasHiddenHistory = section.teams.count > ChatListLayout.projectPreviewLimit ||
+                section.conversations.count > ChatListLayout.projectPreviewLimit
             if section.isEmpty {
                 projectLabel(section, count: 0)
                     .contextMenu { projectMenu(section) }
                     .accessibilityIdentifier("chats.project.\(section.title)")
             } else {
                 DisclosureGroup(isExpanded: projectBinding(workspace)) {
-                    ForEach(section.teams) { entry in
+                    ForEach(visibleTeams) { entry in
                         teamRow(entry)
                     }
-                    ForEach(section.conversations) { conversation in
+                    ForEach(visibleChats) { conversation in
                         chatRow(conversation, projectName: section.title, showsProject: false)
+                    }
+                    if !isSearching, hasHiddenHistory {
+                        Button(showsFullHistory ? "Show less" : "Show more") {
+                            Haptics.select()
+                            withAnimation(.snappy) {
+                                if showsFullHistory {
+                                    fullHistoryWorkspaces.remove(workspace)
+                                } else {
+                                    fullHistoryWorkspaces.insert(workspace)
+                                }
+                            }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chats.projectHistory.\(workspace)")
                     }
                 } label: {
                     projectLabel(section, count: section.conversations.count + section.teams.count)
@@ -567,7 +593,8 @@ private struct ChatsList: View {
     }
 
     private func projectLabel(_ section: ChatListSection, count: Int) -> some View {
-        HStack(spacing: 10) {
+        let attentionLabels = projectAttentionLabels(in: section)
+        return HStack(spacing: 10) {
             Image(systemName: section.isPinnedProject ? "pin.fill" : (section.isEmpty ? "folder" : "folder.fill"))
                 .font(.subheadline)
                 .foregroundStyle(section.isPinnedProject ? Brand.accent : Color.secondary)
@@ -577,6 +604,15 @@ private struct ChatsList: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
+            if !attentionLabels.isEmpty {
+                Circle()
+                    .fill(.blue)
+                    .frame(width: 9, height: 9)
+                    .fixedSize()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Project attention: \(attentionLabels.sorted().joined(separator: ". "))")
+                    .accessibilityIdentifier("chats.projectAttention.\(section.title)")
+            }
             Spacer(minLength: 4)
             if count > 0 {
                 Text(count, format: .number)
@@ -611,6 +647,24 @@ private struct ChatsList: View {
         // Line up with the folders that have a disclosure chevron.
         .padding(.trailing, section.isEmpty ? 18 : 0)
         .contentShape(Rectangle())
+    }
+
+    /// Project folders retain this signal even when their compact preview
+    /// hides the chat that needs attention.
+    private func projectAttentionLabels(in section: ChatListSection) -> Set<String> {
+        Set(section.conversations.compactMap { conversation in
+            let status = ChatStatusPriority.status(
+                pending: activity.pendingInteraction(for: conversation.id),
+                running: conversation.isRunning || activity.isGenerating(conversation.id),
+                completed: activity.hasCompletionUnread(conversation.id)
+            )
+            switch status.state {
+            case .warning, .done:
+                return status.accessibilityLabel
+            case .ongoing, .idle:
+                return nil
+            }
+        })
     }
 
     @ViewBuilder

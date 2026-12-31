@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { formatByteSize } from '@/renderer/services/i18n/format';
 import { getFileExtension } from '@/renderer/services/FileService';
 import { ipcBridge } from '@/common';
-import { Image, Tooltip } from '@arco-design/web-react';
+import { Button, Image, Tooltip } from '@arco-design/web-react';
 import fileIcon from '@/renderer/assets/icons/file-icon.svg';
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg']);
@@ -30,11 +30,12 @@ interface FilePreviewProps {
   path: string;
   onRemove: () => void;
   readonly?: boolean;
+  onOpen?: (path: string) => void;
   /** Optional tooltip shown on the chip (e.g. "sent as a file path"). */
   hint?: string;
 }
 
-const FilePreview: React.FC<FilePreviewProps> = ({ path, onRemove, readonly = false, hint }) => {
+const FilePreview: React.FC<FilePreviewProps> = ({ path, onRemove, readonly = false, hint, onOpen }) => {
   // Defensive check: ensure path is a string
   if (typeof path !== 'string') {
     console.error('[FilePreview] Invalid path type:', typeof path, path);
@@ -133,6 +134,19 @@ const FilePreview: React.FC<FilePreviewProps> = ({ path, onRemove, readonly = fa
           </div>
         )}
       </div>
+    );
+  }
+
+  if (readonly && onOpen) {
+    return withHint(
+      <Button className='!h-auto !max-w-full !py-8px !rd-8px' onClick={() => onOpen(path)} title={file_name}>
+        <span className='flex flex-col items-start gap-2px min-w-0'>
+          <span className='text-14px text-t-primary max-w-180px truncate'>{file_name}</span>
+          <span className='text-12px text-t-secondary'>
+            {fileExt} · {fileSize || '…'}
+          </span>
+        </span>
+      </Button>
     );
   }
 

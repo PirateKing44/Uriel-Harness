@@ -124,6 +124,10 @@ struct MainTabView: View {
         .onChange(of: hermes.status?.mode) { _, mode in
             if let mode { hermesLastKnown = mode != .off }
         }
+        .onChange(of: model.activityStorageKey, initial: true) { _, scope in
+            hermesActivity.bindCompletedHistory(scope: scope)
+            if scope != nil, hermesVisible { hermesActivity.start(client: model.client) }
+        }
         .onChange(of: hermesVisible, initial: true) { _, visible in
             if visible {
                 hermesActivity.start(client: model.client)
@@ -173,7 +177,7 @@ struct MainTabView: View {
 
             if hermesVisible {
                 Tab("Hermes", systemImage: "bolt.horizontal.circle", value: AppTab.hermes) {
-                    HermesHomeView(client: model.client)
+                    HermesHomeView(client: model.client, activity: hermesActivity)
                     .toolbar(sizeClass == .regular ? .automatic : .hidden, for: .tabBar)
                 }
                 .badge(hermesActivity.activity?.entryCount ?? 0)

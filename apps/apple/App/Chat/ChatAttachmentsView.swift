@@ -551,7 +551,8 @@ private struct ChatUploadView: View {
 /// Video and audio streamed with the app's auth headers (`GET /api/fs/stream`
 /// for Projects, the media URL for Hermes): AVPlayer reads ranges, so playback
 /// starts without downloading the whole file.
-private struct ChatMediaPlayer: View {
+struct ChatMediaPlayer: View {
+    var reviewFile: ChatFileReference?
     let attachment: ChatAttachment
     let style: ChatMediaStyle
     var messageID: String?
@@ -569,7 +570,19 @@ private struct ChatMediaPlayer: View {
 
     var body: some View {
         Group {
-            if style.playerCaption {
+            if reviewFile != nil {
+                if failed {
+                    ContentUnavailableView {
+                        Label("Couldn’t play this file", systemImage: "exclamationmark.triangle")
+                    } actions: {
+                        Button("Try again") { attempt += 1 }
+                    }
+                } else if let player {
+                    VideoPlayer(player: player)
+                } else {
+                    ProgressView("Opening…")
+                }
+            } else if style.playerCaption {
                 captioned
             } else if let player, isVideo, !failed {
                 VideoPlayer(player: player)
@@ -661,7 +674,8 @@ private struct ChatMediaPlayer: View {
     }
 
     private func request(client: CommandCenterAPIClient) async -> URLRequest? {
-        switch attachment.origin {
+        if let reviewFile { return try? await client.streamRequest(file: reviewFile) }
+        return switch attachment.origin {
         case let .host(path): try? await client.streamRequest(file: .local(path: path))
         case let .hermes(media):
             if let path = media.url { try? await client.hermesMediaRequest(url: path) } else { nil }
@@ -697,6 +711,6 @@ private struct ChatMediaPlayer: View {
         let player = AVPlayer(playerItem: item)
         self.player = player
         // Projects plays a video as it appears; Hermes waits for a tap.
-        if isVideo, !style.playerCaption { player.play() }
+        if reviewFile != nil || (isVideo && !style.playerCaption) { player.play() }
     }
 }

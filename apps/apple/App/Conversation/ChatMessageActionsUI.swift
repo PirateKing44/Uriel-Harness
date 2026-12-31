@@ -333,10 +333,8 @@ private struct SelectableTextView: UIViewRepresentable {
 
 // MARK: - Links
 
-/// http(s) links open in an in-app browser, as in ChatGPT.
-/// Links in a chat: web pages open in an in-app browser, as in ChatGPT, and
-/// links to files on the host Mac download to the phone and open in Quick
-/// Look (zoom, share, save), whichever agent wrote them.
+/// Sites use Safari. The signed-in host streams audio and video and supplies
+/// temporary preview copies for images and Quick Look.
 struct InAppLinks: ViewModifier {
     /// False on Hermes, Grok Bot and the plan sheet, which have no Projects workspace: only web
     /// links open there, and everything else asks first.
@@ -350,6 +348,13 @@ struct InAppLinks: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.hostWorkspace) private var workspace
     @Environment(\.chatActions) private var actions
+    private struct Playback: Identifiable {
+        let id = UUID()
+        let file: ChatFileReference
+        let name: String
+    }
+
+    @State private var playback: Playback?
     @State private var link: Link?
     @State private var preview: URL?
     @State private var viewing: ViewedImage?
@@ -370,6 +375,11 @@ struct InAppLinks: ViewModifier {
                 let hostFile: ((URL) -> String?)? = allowsHostFiles
                     ? { HostFileLinks.path(from: $0).flatMap { HostFileLinks.resolve($0, workspace: workspace) } }
                     : nil
+                if allowsHostFiles, let client = model.client,
+                   let reference = LinkPolicy.authenticatedHostFileReference(url, hostURL: client.baseURL) {
+                    open(reference)
+                    return .handled
+                }
                 switch LinkPolicy.decide(url, hostFile: hostFile) {
                 case let .openWeb(url): link = Link(url: url)
                 case let .openHostFile(path): open(path)
@@ -391,6 +401,20 @@ struct InAppLinks: ViewModifier {
             .environment(\.openHostFile, { open($0) })
             .sheet(item: $link) { link in
                 SafariView(url: link.url).ignoresSafeArea()
+            }
+            .sheet(item: $playback) { item in
+                NavigationStack {
+                    ChatMediaPlayer(
+                        reviewFile: item.file,
+                        attachment: ChatAttachment(id: item.id.uuidString, name: item.name,
+                                                   kind: .init(AttachmentKind(name: item.name)), origin: .unavailable),
+                        style: ChatSurfaceStyle.projects.media
+                    )
+                    .environment(\.chatClient, model.client)
+                    .navigationTitle(item.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Done") { playback = nil } }
+                }
             }
             .quickLookPreview($preview)
             .fullScreenCover(item: $viewing) { item in
@@ -422,22 +446,35 @@ struct InAppLinks: ViewModifier {
     }
 
     private func open(_ path: String) {
+        open(.local(path: path))
+    }
+
+    private func open(_ reference: ChatFileReference) {
         guard let client = model.client, !opening else { return }
         Haptics.tap()
+        let path: String
+        switch reference {
+        case let .local(value), let .upload(value), let .project(_, value): path = value
+        }
+        let name = (path as NSString).lastPathComponent
+        if AttachmentKind(name: name).isPlayable {
+            playback = Playback(file: reference, name: name)
+            return
+        }
         opening = true
         Task {
             defer { opening = false }
             do {
-                let file = try await client.downloadFile(file: .local(path: path), name: (path as NSString).lastPathComponent)
+                let file = try await client.downloadFile(file: reference, name: name)
                 // Images open in the viewer, which has Reply; other files in Quick Look.
-                if MessageFileMarker.isImage(path), let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
+                if MessageFileMarker.isImage(name), let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
                     try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
                     viewing = ViewedImage(image: image, path: path)
                 } else {
                     preview = file
                 }
             } catch {
-                problem = "\((path as NSString).lastPathComponent) is on the host Mac but couldn’t be downloaded: \(error.localizedDescription)"
+                problem = "\(name) is on the host Mac but couldn’t be downloaded: \(error.localizedDescription)"
             }
         }
     }

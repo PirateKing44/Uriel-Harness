@@ -30,20 +30,20 @@ export const createInitStyle = (
     : '';
 
   const lineHeight = isMobile ? 'calc(var(--chat-font-size, 14px) * 1.4)' : '24px';
-  const fontSize = isMobile ? 'var(--chat-font-size, 14px)' : 'var(--chat-font-size, 16px)';
   // Desktop paragraph spacing trimmed from 16px to 12px (~0.85em) for a more
   // compact reply; mobile spacing is left untouched (tuned separately).
   const paragraphMargin = isMobile ? '16px' : '12px';
 
   style.innerHTML = `
-  /* Shadow DOM CSS variable definitions */
+  /* Inherit --chat-font-size through the host. Copying an unset value
+     here would suppress the fallback while preferences are loading. */
   :host {
     ${cssVarsDeclaration}
   }
 
   * {
     line-height:${lineHeight};
-    font-size:${fontSize};
+    font-size:var(--chat-font-size, 14px);
     color: inherit;
   }
 
@@ -387,7 +387,6 @@ const ShadowView = ({ children }: { children: React.ReactNode }) => {
         '--color-text-3': computedStyle.getPropertyValue('--color-text-3'),
         '--text-primary': computedStyle.getPropertyValue('--text-primary'),
         '--text-secondary': computedStyle.getPropertyValue('--text-secondary'),
-        '--chat-font-size': computedStyle.getPropertyValue('--chat-font-size'),
         '--code-font-size': computedStyle.getPropertyValue('--code-font-size'),
       };
 
