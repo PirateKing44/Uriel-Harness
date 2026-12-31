@@ -22,7 +22,7 @@
       "move": "{{name}} verschieben",
       "auto": "Aktivität folgen",
       "drop": "Karte hier ablegen",
-      "hint": "Ziehe Karten, um die Arbeit zu organisieren. Das Verschieben einer Karte ändert nicht, woran ein Agent arbeitet.",
+      "hint": "Nach einem Lauf wartet die Karte auf Prüfung. Ziehe sie zum Abschluss in die letzte Spalte. Das hat keinen Einfluss auf die Agenten.",
       "loadError": "Das Board konnte nicht geladen werden.",
       "saveError": "Die Verschiebung konnte nicht gespeichert werden. Versuche es erneut.",
       "retry": "Erneut versuchen",

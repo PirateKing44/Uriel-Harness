@@ -27,12 +27,33 @@ describe('Activity board interactions', () => {
     vi.resetAllMocks();
   });
   it('restores a saved move, shows the live approval and opens the right chat', async () => {
-    host.read.mockResolvedValue({ [path]: 'queue' });
+    host.read.mockResolvedValue({ [path]: 'queue', ['@activity:' + path]: 'waiting:1' });
     mount();
     await screen.findByText('Review changes');
     expect(lane('queue').getByText('common.activity.waiting')).toBeTruthy();
     fireEvent.click(lane('queue').getByText('Review changes'));
     expect(host.navigate).toHaveBeenCalledWith(path);
+    expect(host.save).not.toHaveBeenCalled();
+  });
+  it('shows a new question, an unread result and an opened run in review without completing them', async () => {
+    host.read.mockResolvedValue({ [path]: 'complete', ['@activity:' + path]: 'completed:1' });
+    const card = { path, name: 'Review changes', project: 'App', at: 2 };
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <ActivityBoard
+          items={[
+            { ...card, state: 'waiting', interaction: 'question' },
+            { ...card, state: 'completed', path: '/conversation/two', name: 'New result', unread: true },
+            { ...card, state: 'completed', path: '/conversation/three', name: 'Read result' },
+          ]}
+        />
+      </SWRConfig>
+    );
+    await screen.findByText('Review changes');
+    expect(lane('needsReview').getByText('conversation.history.status.waitingAnswer')).toBeTruthy();
+    expect(lane('needsReview').getByText('messages.delivery.pending')).toBeTruthy();
+    expect(lane('needsReview').getByText('Read result')).toBeTruthy();
+    expect(lane('complete').queryAllByRole('article')).toHaveLength(0);
     expect(host.save).not.toHaveBeenCalled();
   });
   it('allows retry after a failed load', async () => {
@@ -47,7 +68,12 @@ describe('Activity board interactions', () => {
     mount();
     fireEvent.click(await screen.findByRole('combobox'));
     fireEvent.click(await screen.findByRole('option', { name: 'common.activity.board.complete' }));
-    await waitFor(() => expect(host.save).toHaveBeenCalledWith('workspace.activityBoard', { [path]: 'complete' }));
+    await waitFor(() =>
+      expect(host.save).toHaveBeenCalledWith('workspace.activityBoard', {
+        [path]: 'complete',
+        ['@activity:' + path]: 'waiting:1',
+      })
+    );
     expect(await screen.findByText('common.activity.board.saveError')).toBeTruthy();
     await waitFor(() => expect(lane('needsReview').getByText('Review changes')).toBeTruthy());
     expect(host.navigate).not.toHaveBeenCalled();

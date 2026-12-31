@@ -10,6 +10,18 @@ struct ActivityBoardCard: Identifiable {
   let kind: Kind
   let state: ActivityBoardSourceState
   var id: String { path }
+  var at: Int64 {
+    switch kind {
+    case .conversation(let chat): chat.modifiedAt == 0 ? chat.createdAt : chat.modifiedAt
+    case .hermes(let thread): Int64(thread.atMs)
+    }
+  }
+  var reviewPriority: Int { state == .waiting ? 0 : state == .unread ? 1 : 2 }
+
+  func manualColumn(_ placements: [String: String]) -> ActivityBoardColumn? {
+    ActivityBoardPlacement.manualColumn(for: path, state: state, at: at, placements: placements)
+  }
+
   var title: String {
     switch kind {
     case .conversation(let value):
@@ -28,7 +40,8 @@ struct ActivityBoardCard: Identifiable {
     switch state {
     case .waiting: "hand.raised.fill"
     case .running: "circle.dotted"
-    case .finished, .unread: "checkmark.circle"
+    case .finished: "text.bubble"
+    case .unread: "envelope.badge"
     case .idle: "bubble.left"
     }
   }
@@ -41,7 +54,7 @@ struct ActivityBoardView: View {
   let activity: ChatActivityStore
   let hermesActivity: HermesActivityStore?
   let placements: [String: String]
-  let savePlacement: (String, ActivityBoardColumn?) -> Void
+  let savePlacement: (ActivityBoardCard, ActivityBoardColumn?) -> Void
 
   private var cards: [ActivityBoardCard] {
     var seen = Set<String>()
@@ -65,12 +78,15 @@ struct ActivityBoardView: View {
           kind: .conversation(conversation), state: state, project: section.title)
       }
     }
-    let hermes = (hermesActivity?.activity?.threads ?? []).map { thread in
+    let live = hermesActivity?.activity?.threads ?? []
+    let liveIDs = Set(live.map(\.activityID))
+    let history = (hermesActivity?.completedHistory.threads ?? []).filter { !liveIDs.contains($0.activityID) }
+    let hermes = (live + history).map { thread in
       let state: ActivityBoardSourceState =
         switch thread.state {
         case HermesThreadActivity.waiting: .waiting
         case HermesThreadActivity.working: .running
-        case HermesThreadActivity.completed: .finished
+        case HermesThreadActivity.completed: liveIDs.contains(thread.activityID) ? .unread : .finished
         default: .idle
         }
       return ActivityBoardCard(
@@ -80,10 +96,18 @@ struct ActivityBoardView: View {
     return chats + hermes
   }
 
-  var body: some View {
-    let groups = Dictionary(grouping: cards) { card in
-      ActivityBoardPlacement.column(for: card.path, state: card.state, placements: placements)
+  private var groupedCards: [ActivityBoardColumn: [ActivityBoardCard]] {
+    var groups = Dictionary(grouping: cards) { card in
+      card.manualColumn(placements) ?? ActivityBoardPlacement.defaultColumn(for: card.state)
     }
+    groups[.needsReview]?.sort {
+      $0.reviewPriority == $1.reviewPriority ? $0.at > $1.at : $0.reviewPriority < $1.reviewPriority
+    }
+    return groups
+  }
+
+  var body: some View {
+    let groups = groupedCards
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(alignment: .top, spacing: 12) {
         ForEach(ActivityBoardColumn.allCases, id: \.self) { column in
@@ -129,9 +153,9 @@ struct ActivityBoardView: View {
     .contentShape(Rectangle())
     .dropDestination(for: String.self, isEnabled: true) { paths, _ in
       guard let path = paths.first, !items.contains(where: { $0.path == path }),
-        cards.contains(where: { $0.path == path })
+        let card = cards.first(where: { $0.path == path })
       else { return }
-      savePlacement(path, column)
+      savePlacement(card, column)
     }
     .accessibilityIdentifier("activity.board.column.\(column.rawValue)")
   }
@@ -165,10 +189,10 @@ struct ActivityBoardView: View {
         .buttonStyle(.plain)
         Menu {
           ForEach(ActivityBoardColumn.allCases, id: \.self) { target in
-            Button(target.title) { savePlacement(card.path, target) }
+            Button(target.title) { savePlacement(card, target) }
           }
           Divider()
-          Button("Follow activity") { savePlacement(card.path, nil) }
+          Button("Follow activity") { savePlacement(card, nil) }
         } label: {
           Image(systemName: "ellipsis.circle").foregroundStyle(.secondary).frame(
             width: 32, height: 32)
@@ -176,9 +200,9 @@ struct ActivityBoardView: View {
         .accessibilityLabel("Move \(card.title)")
       }
       HStack {
-        Text(statusText(card.state))
+        Text(statusText(card))
         Spacer()
-        if placements[card.path] != nil {
+        if card.manualColumn(placements) != nil {
           Image(systemName: "pin.fill").accessibilityLabel("Manually placed")
         }
       }.font(.caption.weight(.medium)).foregroundStyle(
@@ -196,12 +220,16 @@ struct ActivityBoardView: View {
     .draggable(card.path)
   }
 
-  private func statusText(_ state: ActivityBoardSourceState) -> String {
-    switch state {
+  private func statusText(_ card: ActivityBoardCard) -> String {
+    if card.state == .waiting, case .conversation(let chat) = card.kind,
+      let interaction = activity.pendingInteraction(for: chat.id) {
+      return interaction.accessibilityLabel
+    }
+    return switch card.state {
     case .waiting: "Needs your review"
     case .running: "In progress"
-    case .finished: "Finished"
-    case .unread: "Finished · unread"
+    case .finished: card.manualColumn(placements) == .complete ? "Complete" : "Run finished"
+    case .unread: "Unread"
     case .idle: "Idle"
     }
   }

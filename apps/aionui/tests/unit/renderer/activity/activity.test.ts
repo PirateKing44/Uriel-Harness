@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { TChatConversation } from '@/common/config/storage';
-import { collectActivity } from '@renderer/pages/conversation/GroupedHistory/components/Activity/activity';
+import {
+  activityItems,
+  collectActivity,
+} from '@renderer/pages/conversation/GroupedHistory/components/Activity/activity';
 
 const chat = (id: string, workspace: string, root?: string) =>
   ({
@@ -63,6 +66,25 @@ describe('Project activity', () => {
       path: '/conversation/review',
     });
     expect(rows.running).toEqual([]);
+  });
+  it('carries both kinds of unread badge and the decision type onto board cards', () => {
+    const source = {
+      conversations: ['ended', 'flagged', 'opened', 'ask'].map((id) => chat(id, '/repo')),
+      isConversationWaitingConfirmation: (id: string) => id === 'ask',
+      isConversationGenerating: () => false,
+      getPendingInteraction: () => 'question' as const,
+      hasCompletionUnread: (id: string) => id === 'ended',
+      isManualUnread: (id: string) => id === 'flagged',
+    };
+    const cards = activityItems(
+      source,
+      [{ profile: 'agent', sessionId: '1', state: 'completed', atMs: 9 }],
+      [],
+      () => 'Work',
+      'Hermes'
+    );
+    expect(cards.filter((c) => c.unread).map((c) => c.name)).toEqual(['ended', 'flagged', 'agent']);
+    expect(cards[3]).toMatchObject({ state: 'waiting', interaction: 'question' });
   });
   it('does not invent completed work from an idle pending chat', () => {
     const row = chat('d', '/test');

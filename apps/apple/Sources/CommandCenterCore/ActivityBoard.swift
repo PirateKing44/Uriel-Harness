@@ -22,32 +22,41 @@ public enum ActivityBoardPlacement {
 
   public static func defaultColumn(for state: ActivityBoardSourceState) -> ActivityBoardColumn {
     switch state {
-    case .waiting: .needsReview
+    case .waiting, .finished, .unread: .needsReview
     case .running: .inProgress
-    case .finished, .unread: .complete
     case .idle: .queue
     }
   }
 
-  /// Returns the explicitly placed column, or the source-derived default.
-  public static func column(
-    for path: String, state: ActivityBoardSourceState, placements: [String: String]
-  ) -> ActivityBoardColumn {
-    if let raw = placements[path], let value = ActivityBoardColumn(rawValue: raw) { return value }
-    return defaultColumn(for: state)
+  // Shared with the web board. Reading a reply changes its badge, not its run.
+  private static func stamp(_ state: ActivityBoardSourceState, _ at: Int64) -> String {
+    let name = switch state {
+    case .finished, .unread: "completed"
+    case .waiting: "waiting"
+    case .running: "running"
+    case .idle: "pending"
+    }
+    return "\(name):\(at)"
   }
 
-  /// Read-merge-write helper: unrelated settings are preserved. A nil column
-  /// removes the path, returning that card to automatic placement.
-  public static func merged(
-    latest: JSONValue?, path: String, column: ActivityBoardColumn?
-  ) -> JSONValue {
-    var values: [String: JSONValue] = latest?.objectValue ?? [:]
-    if let column {
-      values[path] = .string(column.rawValue)
-    } else {
-      values.removeValue(forKey: path)
+  public static func manualColumn(
+    for path: String, state: ActivityBoardSourceState, at: Int64, placements: [String: String]
+  ) -> ActivityBoardColumn? {
+    guard let raw = placements[path], let column = ActivityBoardColumn(rawValue: raw) else { return nil }
+    if let saved = placements["@activity:" + path] {
+      return saved == stamp(state, at) ? column : nil
     }
+    // A move saved by an older client must not hide an unread result or decision.
+    if state == .waiting || state == .unread || (state == .finished && column != .complete) { return nil }
+    return column
+  }
+
+  public static func merged(
+    latest: JSONValue?, path: String, state: ActivityBoardSourceState, at: Int64, column: ActivityBoardColumn?
+  ) -> JSONValue {
+    var values = latest?.objectValue ?? [:]
+    values[path] = column.map { .string($0.rawValue) }
+    values["@activity:" + path] = column.map { _ in .string(stamp(state, at)) }
     return .object(values)
   }
 

@@ -2,6 +2,7 @@ import type { TChatConversation } from '@/common/config/storage';
 import type { ConversationHistoryContextValue } from '@renderer/hooks/context/ConversationHistoryContext';
 import type { HermesThreadActivity } from '@renderer/pages/hermes/logic/types';
 import { hermesThreadPath } from '@renderer/pages/hermes/logic/routes';
+import type { PendingInteraction } from '../../utils/chatStatus';
 import { getActivityTime } from '@renderer/utils/chat/timeline';
 import {
   buildWorktreeSourceMap,
@@ -21,11 +22,14 @@ export type ActivityItem = {
   at: number;
   state: ActivityState | 'pending' | 'idle';
   conversationId?: string;
+  unread?: boolean;
+  interaction?: PendingInteraction;
 };
 type ActivitySource = Pick<
   ConversationHistoryContextValue,
   'isConversationWaitingConfirmation' | 'isConversationGenerating' | 'hasCompletionUnread' | 'conversations'
->;
+> &
+  Partial<Pick<ConversationHistoryContextValue, 'isManualUnread' | 'getPendingInteraction'>>;
 
 /** Each conversation appears once, even when a running turn is also blocked on approval. */
 export function chatState(chat: TChatConversation, source: ActivitySource): ActivityState | undefined {
@@ -50,6 +54,11 @@ export function activityItems(
     items.push({
       state,
       conversationId: chat.id,
+      interaction: state === 'waiting' ? source.getPendingInteraction?.(chat.id) : undefined,
+      unread:
+        state !== 'running' &&
+        state !== 'waiting' &&
+        (source.hasCompletionUnread(chat.id) || source.isManualUnread?.(chat.id)),
       path: `/conversation/${encodeURIComponent(chat.id)}`,
       name: chat.name,
       project: projectLabel(project),
@@ -63,6 +72,7 @@ export function activityItems(
     const state = thread.state === 'working' ? 'running' : thread.state;
     items.push({
       state: state === 'running' || state === 'waiting' || state === 'completed' ? state : 'idle',
+      unread: state === 'completed',
       path: hermesThreadPath(thread.profile, thread.sessionId),
       name: thread.title || thread.profile,
       project: hermesLabel,

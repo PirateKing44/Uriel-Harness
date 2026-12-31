@@ -22,7 +22,7 @@
       "move": "{{name}} taşı",
       "auto": "Etkinliği takip et",
       "drop": "Kartı buraya bırakın",
-      "hint": "Çalışmayı düzenlemek için kartları sürükleyin. Bir kartı taşımak, bir aracının yaptığı işi değiştirmez.",
+      "hint": "Çalışma bitince kart incelemeye alınır. İşiniz bittiğinde kartı son sütuna sürükleyin. Kartları taşımak ajanları etkilemez.",
       "loadError": "Pano yüklenemedi.",
       "saveError": "Taşıma kaydedilemedi. Tekrar deneyin.",
       "retry": "Tekrar dene",

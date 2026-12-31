@@ -69,12 +69,25 @@ export const createInitStyle = (
     margin-block-start: 6px;
     margin-block-end: 6px;
   }
-  a{
-    color:var(--primary);
-    text-decoration: none;
+  a[href]:not([href=""]) {
     cursor: pointer;
-    word-break: break-all;
     overflow-wrap: anywhere;
+  }
+  a[href]:not([href=""]),
+  button.markdown-local-file-link .truncate {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+  a[href]:not([href=""]):hover,
+  button.markdown-local-file-link:hover .truncate {
+    text-decoration-thickness: 2px;
+  }
+  a[href]:not([href=""]):focus-visible,
+  button.markdown-local-file-link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
   .markdown-local-file-link {
     display: inline-flex;
@@ -167,7 +180,6 @@ export const createInitStyle = (
   }
   strong {
     font-weight: 600;
-    color: var(--text-primary);
   }
   /* Inline markup inside a heading must keep the heading's sizing. The
      universal flattener above pins font-size/line-height on EVERY element,
@@ -182,7 +194,6 @@ export const createInitStyle = (
   }
   .markdown-shadow-body code:not(pre code) {
     background: var(--bg-3);
-    color: var(--text-primary);
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 0.875em;

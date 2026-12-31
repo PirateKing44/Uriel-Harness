@@ -181,8 +181,9 @@
   --tone: var(--wait-dot);
   color: var(--accent);
 }
-.live[data-state='completed'] {
-  --tone: var(--ok);
+.live[data-state='unread'] {
+  --tone: var(--unread-dot);
+  color: var(--ink);
 }
 .actions {
   position: absolute;
