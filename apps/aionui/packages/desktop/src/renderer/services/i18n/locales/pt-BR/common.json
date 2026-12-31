@@ -22,7 +22,7 @@
       "move": "Mover {{name}}",
       "auto": "Acompanhar atividade",
       "drop": "Solte um cartão aqui",
-      "hint": "Arraste os cartões para organizar o trabalho. Mover um cartão não altera o que um agente está fazendo.",
+      "hint": "Ao fim da execução, o cartão aguarda revisão. Arraste-o para a última coluna quando terminar. Mover cartões não afeta os agentes.",
       "loadError": "Não foi possível carregar o quadro.",
       "saveError": "Não foi possível salvar a movimentação. Tente novamente.",
       "retry": "Tentar novamente",

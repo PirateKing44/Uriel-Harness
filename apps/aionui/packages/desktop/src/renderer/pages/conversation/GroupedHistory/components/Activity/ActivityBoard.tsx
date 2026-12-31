@@ -23,6 +23,7 @@ import {
   COLUMNS,
   boardRows,
   isColumn,
+  manualColumn,
   place,
   readPlacements,
   savePlacement,
@@ -36,6 +37,14 @@ type CardProps = { item: ActivityItem; manual: boolean; column: Column; move: Mo
 
 function CardContents({ item, manual }: Pick<CardProps, 'item' | 'manual'>) {
   const { t } = useTranslation();
+  const waiting =
+    item.interaction === 'question'
+      ? t('conversation.history.status.waitingAnswer')
+      : item.interaction === 'plan-review'
+        ? t('conversation.history.status.planReview')
+        : item.interaction === 'approval'
+          ? t('common.activity.approval')
+          : t('common.activity.waiting');
   const title = item.name || t('conversation.welcome.newConversation');
   return (
     <>
@@ -54,9 +63,13 @@ function CardContents({ item, manual }: Pick<CardProps, 'item' | 'manual'>) {
         <span>{item.agent || item.branch}</span>
         {item.at > 0 && <time dateTime={new Date(item.at).toISOString()}>{activityTime(item.at)}</time>}
       </span>
-      {(item.state === 'waiting' || (manual && (item.state === 'running' || item.state === 'completed'))) && (
-        <span className={styles.live} data-state={item.state}>
-          {t(`common.activity.${item.state}`)}
+      {(item.state === 'waiting' || item.unread || (manual && item.state === 'running')) && (
+        <span className={styles.live} data-state={item.unread ? 'unread' : item.state}>
+          {item.state === 'waiting'
+            ? waiting
+            : item.unread
+              ? t('messages.delivery.pending')
+              : t('common.activity.running')}
         </span>
       )}
     </>
@@ -135,7 +148,7 @@ function Lane({
             key={item.path}
             item={item}
             column={id}
-            manual={!!placements[item.path]}
+            manual={!!manualColumn(item, placements)}
             move={move}
             saving={saving}
           />
@@ -173,13 +186,14 @@ export default function ActivityBoard({ items }: { items: ActivityItem[] }) {
     );
   const rows = boardRows(items, data, moved);
   const move: Move = (path, column) => {
-    if (savingRef.current || data[path] === column) return;
+    const item = items.find((entry) => entry.path === path);
+    if (!item || savingRef.current || manualColumn(item, data) === column) return;
     savingRef.current = true;
     setFailed(false);
     setSaving(true);
     setMoved(path);
-    void mutate(() => savePlacement(path, column), {
-      optimisticData: place(data, path, column),
+    void mutate(() => savePlacement(item, column), {
+      optimisticData: place(data, item, column),
       rollbackOnError: true,
       revalidate: false,
     })
@@ -230,7 +244,7 @@ export default function ActivityBoard({ items }: { items: ActivityItem[] }) {
           <DragOverlay dropAnimation={null}>
             {drag && (
               <div className={styles.preview} data-workspace='v3'>
-                <CardContents item={drag} manual={!!data[drag.path]} />
+                <CardContents item={drag} manual={!!manualColumn(drag, data)} />
               </div>
             )}
           </DragOverlay>,

@@ -22,7 +22,7 @@
       "move": "Mover {{name}}",
       "auto": "Seguir la actividad",
       "drop": "Suelta una tarjeta aquí",
-      "hint": "Arrastra las tarjetas para organizar el trabajo. Mover una tarjeta no cambiará lo que está haciendo un agente.",
+      "hint": "Al terminar una ejecución, la tarjeta pasa a revisión. Arrástrala a la última columna cuando termines. Mover tarjetas no afecta a los agentes.",
       "loadError": "No se pudo cargar el tablero.",
       "saveError": "No se pudo guardar el movimiento. Inténtalo de nuevo.",
       "retry": "Reintentar",

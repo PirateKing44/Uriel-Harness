@@ -22,7 +22,7 @@
       "move": "Move {{name}}",
       "auto": "Follow activity",
       "drop": "Drop a card here",
-      "hint": "Drag cards to organize work. Moving a card won’t change what an agent is doing.",
+      "hint": "Runs end in Needs Review. Drag a card to Complete when you’re done. Moving cards won’t affect agents.",
       "loadError": "Couldn’t load the board.",
       "saveError": "Couldn’t save the move. Try again.",
       "retry": "Retry",

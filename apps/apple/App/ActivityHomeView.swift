@@ -48,7 +48,7 @@ struct ActivityHomeView: View {
         if boardView {
           VStack(spacing: 0) {
             boardHeader
-            Text("Drag cards to organize work. Moving a card won’t change what an agent is doing.")
+            Text("Runs end in Needs Review. Drag a card to Complete when you’re done. Moving cards won’t affect agents.")
               .font(.footnote).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 12)
             if let error = boardError ?? failureMessage {
@@ -211,18 +211,23 @@ struct ActivityHomeView: View {
     }
   }
 
-  private func savePlacement(_ path: String, _ column: ActivityBoardColumn?) {
-    guard let client = model.client, !savingBoard, boardPlacements[path] != column?.rawValue else { return }
+  private func savePlacement(_ card: ActivityBoardCard, _ column: ActivityBoardColumn?) {
+    guard let client = model.client, !savingBoard, card.manualColumn(boardPlacements) != column else { return }
+    func updated(_ latest: JSONValue?) -> JSONValue {
+      ActivityBoardPlacement.merged(
+        latest: latest, path: card.path, state: card.state, at: card.at, column: column)
+    }
     boardRevision += 1
     let previous = boardPlacements
-    boardPlacements[path] = column?.rawValue
+    boardPlacements = updated(.object(previous.mapValues(JSONValue.string))).objectValue?
+      .compactMapValues { $0.stringValue } ?? [:]
     savingBoard = true
     boardError = nil
     Task {
       defer { savingBoard = false }
       do {
         let latest = try await client.clientSetting(ActivityBoardPlacement.settingKey)
-        let merged = ActivityBoardPlacement.merged(latest: latest, path: path, column: column)
+        let merged = updated(latest)
         try await client.updateClientSettings([ActivityBoardPlacement.settingKey: merged])
         boardPlacements = merged.objectValue?.compactMapValues { $0.stringValue } ?? [:]
       } catch {

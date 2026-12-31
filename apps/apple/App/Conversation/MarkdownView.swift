@@ -82,9 +82,15 @@ enum InlineMarkdown {
             failurePolicy: .returnPartiallyParsedIfPossible
         )
         var result = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
-        for run in result.runs where run.inlinePresentationIntent?.contains(.code) == true {
-            result[run.range].font = .system(style, design: .monospaced)
-            result[run.range].backgroundColor = Color(.tertiarySystemFill)
+        for run in result.runs {
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                result[run.range].font = .system(style, design: .monospaced)
+                result[run.range].backgroundColor = Color(.tertiarySystemFill)
+            }
+            if run.link != nil {
+                result[run.range].foregroundColor = Color(uiColor: .link)
+                result[run.range].underlineStyle = .single
+            }
         }
         return result
     }

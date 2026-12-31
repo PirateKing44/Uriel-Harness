@@ -22,7 +22,7 @@
       "move": "Déplacer {{name}}",
       "auto": "Suivre l’activité",
       "drop": "Déposez une carte ici",
-      "hint": "Faites glisser les cartes pour organiser le travail. Déplacer une carte ne changera pas la tâche effectuée par un agent.",
+      "hint": "À la fin de chaque exécution, la carte attend votre validation. Glissez-la dans la dernière colonne pour terminer. Déplacer une carte ne modifie pas le travail des agents.",
       "loadError": "Impossible de charger le tableau.",
       "saveError": "Impossible d’enregistrer le déplacement. Réessayez.",
       "retry": "Réessayer",
