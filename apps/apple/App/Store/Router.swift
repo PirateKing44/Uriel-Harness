@@ -101,9 +101,10 @@ final class Router {
     /// Open a chat or Team in the Projects tab, from anywhere (the list, New
     /// Chat, New Team, a Debug launch argument), and switch to that tab.
     func open(_ destination: ChatDestination) {
-        tab = .projects
+        // Install the requested chat before revealing a previously hidden stack.
         path = [destination]
         selection = destination
+        tab = .projects
     }
 
     /// Open a bot in the Grok Bots tab, on top of its roster, and switch to that tab.

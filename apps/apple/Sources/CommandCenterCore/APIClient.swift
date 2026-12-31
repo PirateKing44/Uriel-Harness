@@ -603,6 +603,8 @@ public actor CommandCenterAPIClient {
         case let .upload(path):
             components.queryItems = [.init(name: "kind", value: "upload"), .init(name: "path", value: path)]
         }
+        // AionCore decodes query strings as form data, where an unescaped plus is a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = components.url else { throw APIClientError.invalidResponse }
         var request = URLRequest(url: url)
         request.timeoutInterval = 120

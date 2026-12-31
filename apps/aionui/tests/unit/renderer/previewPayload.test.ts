@@ -93,7 +93,7 @@ describe('resolvePreviewPayload', () => {
     expect(out.thresholdBytes).toBe(IMAGE_CEILING);
   });
 
-  it.each<'pdf' | 'word' | 'excel' | 'ppt'>(['pdf', 'word', 'excel', 'ppt'])(
+  it.each(['pdf', 'word', 'excel', 'ppt', 'video', 'audio'] as const)(
     'never reads %s and applies no ceiling',
     async (contentType) => {
       // Deliberately enormous: these render from a stream / their own process, so

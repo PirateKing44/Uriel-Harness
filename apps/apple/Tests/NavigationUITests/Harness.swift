@@ -31,6 +31,9 @@ struct NavigationHarness: App {
         if defaults.string(forKey: "NavHermesMode") == "off" {
             HermesFixtureHost.shared.setMode("off")
         }
+        if defaults.bool(forKey: "FixtureRecapSeen") {
+            _ = HermesFixtureHost.shared.seen(profile: "sample-agent", id: "recap")
+        }
         let offAfter = defaults.double(forKey: "NavHermesOffAfter")
         if offAfter > 0 {
             Task.detached {
@@ -43,7 +46,9 @@ struct NavigationHarness: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if ready {
+                if UserDefaults.standard.bool(forKey: "FixtureTranscriptGap") {
+                    TranscriptGapFixture()
+                } else if ready {
                     // RootView owns the production New Chat sheet. Keeping it in
                     // this harness is important: it exercises the same recovery
                     // handoff and dismissal path as a paired iPhone.
@@ -57,11 +62,14 @@ struct NavigationHarness: App {
                 }
             }
             .task {
-                guard !ready else { return }
+                guard !ready, !UserDefaults.standard.bool(forKey: "FixtureTranscriptGap") else { return }
                 model.hostInput = "http://127.0.0.1:19876"
                 await model.connect(save: false)
                 await model.refresh()
-                if UserDefaults.standard.string(forKey: "FixtureProjectTranscript") != nil {
+                if UserDefaults.standard.bool(forKey: "FixtureProjectHistory") {
+                    model.store.setSectionExpanded("projects", true)
+                    model.store.setExpanded("/fixture-project", true)
+                } else if UserDefaults.standard.string(forKey: "FixtureProjectTranscript") != nil {
                     model.store.setExpanded("/fixture-project", true)
                     router.open(.conversation(ChatReference(id: "fixture-long-project", title: "Long project transcript",
                                                            projectID: "fixture-project", projectName: "Fixture project", backend: "codex")))
@@ -70,6 +78,24 @@ struct NavigationHarness: App {
                 await model.setIntegrations(UpdateIntegrationsRequest(grokBotEnabled: true, hermesEnabled: true))
                 ready = true
             }
+        }
+    }
+}
+
+/// Simulate a lazy stack that reports a long scrollable area, but leaves
+/// the only message above the viewport until layout recovery requests the end.
+private struct TranscriptGapFixture: View {
+    @State private var pin = ChatScrollPin()
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ChatTranscriptView(style: .projects, pin: $pin, proxy: proxy, signature: 1, hasContent: true) {
+                Text("Visible after recovery")
+                    .anchorPreference(key: TranscriptRowBounds.self, value: .bounds) { [$0] }
+                if pin.endRequest == nil {
+                    Color.clear.frame(height: 2800)
+                }
+            } empty: { EmptyView() }
         }
     }
 }
@@ -83,6 +109,10 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
     nonisolated(unsafe) private static var firstCreateKey: String?
     nonisolated(unsafe) private static var receivedMessages: [String] = []
     nonisolated(unsafe) private static var firstMessageAttempts = 0
+    nonisolated(unsafe) private static var failedFirstPage = false
+    private static var mixedProject: Bool {
+        UserDefaults.standard.string(forKey: "FixtureProjectTranscript") == "mixed"
+    }
     private static var busyProject: Bool {
         UserDefaults.standard.string(forKey: "FixtureProjectTranscript") == "busy"
     }
@@ -109,9 +139,29 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
             data = #"{"status":"ok","version":"test","build_time":"test"}"#
         case (_, "/api/sidebar"):
             data = envelope(#"{"groups":[{"scope":{"type":"chats"},"items":[{"type":"team","team_id":"parent","name":"Parent team","updated_at":1,"pinned":false,"member_conversation_ids":["chat-parent"]},{"type":"team","team_id":"child","name":"GTM subteam","updated_at":1,"pinned":false,"member_conversation_ids":["chat-child"]}],"has_more":false}],"has_more_groups":false}"#)
+        case ("GET", "/api/conversations") where UserDefaults.standard.bool(forKey: "FixtureActivityNavigation"):
+            let items = [Self.activityChat("alpha"), Self.activityChat("beta")].joined(separator: ",")
+            data = envelope(#"{"items":[\#(items)],"has_more":false}"#)
+        case ("GET", "/api/conversations/activity-alpha"):
+            data = envelope(Self.activityChat("alpha"))
+        case ("GET", "/api/conversations/activity-beta"):
+            data = envelope(Self.activityChat("beta"))
+        case ("GET", "/api/conversations/activity-alpha/messages"):
+            data = envelope(Self.activityMessages("alpha"))
+        case ("GET", "/api/conversations/activity-beta/messages"):
+            // The previous chat must not supply any rows while this one loads.
+            Thread.sleep(forTimeInterval: 0.45)
+            data = envelope(Self.activityMessages("beta"))
         case (_, "/api/integrations"):
             // The host owner with both switches on; `-NavHermesMode` decides Hermes.
             data = envelope(#"{"grokBotEnabled":true,"hermesEnabled":true,"isOwner":true}"#)
+        case ("GET", "/api/conversations") where UserDefaults.standard.bool(forKey: "FixtureProjectHistory"):
+            let chats = (1...5).map { index in
+                #"{"id":"history-\#(index)","name":"History chat \#(index)","type":"acp","status":"finished","pinned":false,"project_id":"fixture-project","created_at":\#(index),"modified_at":\#(index),"extra":{"workspace":"/fixture-project","custom_workspace":true,"backend":"codex"}}"#
+            }
+            data = envelope(#"{"items":[\#(chats.joined(separator: ","))],"has_more":false}"#)
+        case ("GET", "/api/conversations") where UserDefaults.standard.bool(forKey: "FixtureProjectAttention"):
+            data = envelope(#"{"items":[\#(Self.attentionProjectConversations)],"has_more":false}"#)
         case ("GET", "/api/conversations"):
             let items = UserDefaults.standard.string(forKey: "FixtureProjectTranscript") != nil ? Self.longProjectConversation : "[]"
             data = envelope("{\"items\":\(items),\"has_more\":false}")
@@ -159,7 +209,7 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
                 items.append(#"{"id":"fixture-duplicate","conversation_id":"fixture-recovered-chat","msg_id":"fixture-duplicate","type":"user","content":{"text":"FIXTURE DUPLICATE FIRST MESSAGE"},"hidden":false,"created_at":2}"#)
             }
             data = envelope("{\"items\":[\(items.joined(separator: ","))],\"has_more_before\":false,\"has_more_after\":false}")
-        case ("GET", "/api/conversations/fixture-long-project") where Self.busyProject:
+        case ("GET", "/api/conversations/fixture-long-project") where Self.busyProject || Self.mixedProject:
             data = envelope(#"{"id":"fixture-long-project","name":"Calendar sync","type":"acp","status":"running","project_id":"fixture-project","extra":{"workspace":"/fixture-project","backend":"codex"},"runtime":{"state":"running","is_processing":true,"supports_midturn_delivery":true}}"#)
         case ("POST", "/api/conversations/fixture-long-project/messages") where Self.busyProject:
             let body = Self.body(of: request)
@@ -174,6 +224,20 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
                 status = 409
                 data = #"{"success":false,"error":"Unexpected follow-up","code":"CONFLICT"}"#
             }
+        case ("GET", "/api/conversations/fixture-long-project/messages") where Self.mixedProject:
+            Self.createLock.lock()
+            let shouldFail = !Self.failedFirstPage
+            Self.failedFirstPage = true
+            Self.createLock.unlock()
+            if shouldFail {
+                status = 503
+                data = #"{"success":false,"error":"Messages temporarily unavailable"}"#
+            } else {
+                data = envelope(Self.mixedProjectMessages)
+            }
+        case ("GET", "/api/conversations/fixture-long-project/confirmations") where Self.mixedProject:
+            status = 503
+            data = #"{"success":false,"error":"Approvals temporarily unavailable"}"#
         case ("GET", "/api/conversations/fixture-long-project/messages") where Self.busyProject:
             Self.createLock.lock()
             let sent = Self.firstMessageAttempts == 1
@@ -183,11 +247,17 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
             data = envelope(#"{"items":[{"id":"reply","conversation_id":"fixture-long-project","msg_id":"reply","type":"assistant","content":{"text":"I’ll check that the dashboard loads."},"hidden":false,"created_at":1},{"id":"\#(id)","conversation_id":"fixture-long-project","msg_id":"\#(id)","type":"user","content":{"text":"\#(user)"},"hidden":false,"created_at":2}],"has_more_before":false,"has_more_after":false}"#)
         case ("GET", "/api/conversations/fixture-long-project"):
             data = envelope(#"{"id":"fixture-long-project","name":"Long project transcript","type":"acp","status":"finished","project_id":"fixture-project","extra":{"workspace":"/fixture-project","custom_workspace":true,"backend":"codex"},"runtime":{"state":"idle","is_processing":false}}"#)
+        case ("GET", "/api/conversations/attention-1"):
+            data = envelope(#"{"id":"attention-1","name":"Attention chat 1","type":"acp","status":"running","project_id":"fixture-project","extra":{"workspace":"/fixture-project","custom_workspace":true,"backend":"codex"},"runtime":{"state":"waiting","is_processing":true}}"#)
         case ("GET", "/api/conversations/fixture-long-project/messages"):
             // Delayed so the initial anchor is tested after SwiftUI has drawn
             // its empty state and then receives a long transcript.
             Thread.sleep(forTimeInterval: 0.45)
-            data = envelope(Self.longProjectMessages)
+            if url.query?.contains("before=") == true {
+                data = envelope(#"{"items":[{"id":"prior","conversation_id":"fixture-long-project","msg_id":"prior","type":"user","content":{"text":"Earlier project page"},"hidden":false,"created_at":0}],"has_more_before":false,"has_more_after":false}"#)
+            } else {
+                data = envelope(Self.longProjectMessages)
+            }
         case (_, "/api/teams"):
             data = envelope(#"[{"id":"parent","name":"Parent team","workspace":"/fixture","workspace_mode":"isolated","member_count":1,"created_at":1,"updated_at":2},{"id":"child","name":"GTM subteam","workspace":"/fixture","workspace_mode":"isolated","parent_team_id":"parent","member_count":1,"created_at":1,"updated_at":1}]"#)
         case (_, "/api/teams/parent"):
@@ -230,6 +300,8 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
             data = envelope(#"{"agentId":"\#(agent)","entries":[{"seq":1,"kind":"user_message","role":"user","text":"Status?","streaming":false},{"seq":2,"kind":"assistant_message","role":"agent","text":"Fixture reply from \#(agent).","streaming":false}],"truncated":false,"fingerprint":"fp-\#(agent)"}"#)
         case (_, let path) where path.hasSuffix("/messages"):
             data = envelope(#"{"items":[],"has_more_before":false,"has_more_after":false}"#)
+        case (_, "/api/conversations/attention-1/confirmations"):
+            data = envelope(#"[{"id":"fixture-approval","call_id":"fixture-approval","title":"Run command","description":"Needs your approval","options":[]}]"#)
         case (_, let path) where path.hasSuffix("/confirmations"):
             data = envelope("[]")
         default:
@@ -240,6 +312,18 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(data.utf8))
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    // Same title in different projects. The completed chat predates the
+    // former one-hour cutoff, including when reopened after a cold launch.
+    private static func activityChat(_ key: String) -> String {
+        let now = Int(Date().timeIntervalSince1970 * 1_000) - (key == "alpha" ? 604_800_000 : 0)
+        let status = key == "alpha" ? "finished" : "running"
+        return #"{"id":"activity-\#(key)","name":"Daily review","type":"acp","status":"\#(status)","pinned":false,"project_id":"project-\#(key)","created_at":1,"modified_at":\#(now),"extra":{"workspace":"/project-\#(key)","custom_workspace":true,"backend":"codex"}}"#
+    }
+
+    private static func activityMessages(_ key: String) -> String {
+        #"{"items":[{"id":"reply-\#(key)","conversation_id":"activity-\#(key)","type":"assistant","content":{"text":"Reply from \#(key)"},"hidden":false,"created_at":1}],"has_more_before":false,"has_more_after":false}"#
     }
 
     /// A thread long enough for a hard flick to keep moving for a while (the
@@ -256,16 +340,41 @@ private final class NavigationFixtureProtocol: URLProtocol, @unchecked Sendable 
 
     private static let longProjectConversation = #"[{"id":"fixture-long-project","name":"Long project transcript","type":"acp","status":"finished","pinned":false,"project_id":"fixture-project","created_at":1,"modified_at":2,"assistant":{"backend":"codex"},"extra":{"workspace":"/fixture-project","custom_workspace":true,"backend":"codex"}}]"#
 
+    /// `attention-1` sits outside the default three-chat project preview.
+    /// Its confirmation makes the folder indicator cover work hidden by a
+    /// collapsed or compact accordion, rather than only visible chat rows.
+    private static let attentionProjectConversations: String = {
+        (1...5).map { index in
+            let status = index == 1 ? "running" : "finished"
+            return #"{"id":"attention-\#(index)","name":"Attention chat \#(index)","type":"acp","status":"\#(status)","pinned":false,"project_id":"fixture-project","created_at":\#(index),"modified_at":\#(index),"extra":{"workspace":"/fixture-project","custom_workspace":true,"backend":"codex"}}"#
+        }.joined(separator: ",")
+    }()
+
+    // Several screenfuls of Markdown interspersed with short tool rows.
+    // Earlier turns fold and the final turn is still processing.
+    private static let mixedProjectMessages: String = {
+        let paragraphs = Array(repeating: "## Notes\\n\\nThis project has a long reply with **many sections** and a list.\\n\\n- First check\\n- Second check\\n\\n", count: 30).joined()
+        let entries = (1...100).map { index in
+            let user = index % 20 == 1
+            let reply = index % 20 == 0
+            let type = user || reply ? "text" : "tool_call"
+            let position = user ? "right" : "left"
+            let content = user ? "Check the project again" : (reply ? paragraphs + "Latest project update \(index)" : "")
+            return #"{"id":"row-\#(index)","conversation_id":"fixture-long-project","msg_id":"row-\#(index)","type":"\#(type)","position":"\#(position)","content":{"content":"\#(content)","name":"Read file \#(index)"},"hidden":false,"created_at":\#(index)}"#
+        }
+        return #"{"items":[\#(entries.joined(separator: ","))],"has_more_before":false,"has_more_after":false}"#
+    }()
+
     private static let longProjectMessages: String = {
         let filler = "A delayed project row keeps the transcript taller than the phone viewport."
-        let entries = (1...60).map { sequence in
-            let text = sequence == 60
+        let entries = (1...100).map { sequence in
+            let text = sequence == 100
                 ? "Project transcript final reply"
                 : "Project row \(sequence). " + Array(repeating: filler, count: sequence.isMultiple(of: 2) ? 3 : 1).joined(separator: " ")
             let type = sequence.isMultiple(of: 2) ? "assistant" : "user"
             return #"{"id":"project-message-\#(sequence)","conversation_id":"fixture-long-project","msg_id":"project-message-\#(sequence)","type":"\#(type)","content":{"text":"\#(text)"},"hidden":false,"created_at":\#(sequence)}"#
         }
-        return #"{"items":[\#(entries.joined(separator: ","))],"has_more_before":false,"has_more_after":false}"#
+        return #"{"items":[\#(entries.joined(separator: ","))],"oldest_cursor":"older","has_more_before":true,"has_more_after":false}"#
     }()
 
     private func envelope(_ data: String) -> String { "{\"success\":true,\"data\":\(data)}" }

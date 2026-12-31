@@ -101,7 +101,7 @@ const MessageRow: React.FC<{ item: MessageItem; showActions?: boolean }> = ({ it
   if (item.streaming && couldBecomeSilenceMarker(item.text)) return null;
   return (
     <div className={styles.assistant} data-streaming={item.streaming ? '' : undefined}>
-      <MediaMarkdown text={item.text} media={item.media} streaming={item.streaming} />
+      <MediaMarkdown assistantReply text={item.text} media={item.media} streaming={item.streaming} />
       <ReactionBadges reactions={item.reactions} agentName={api?.agentName ?? ''} onToggle={toggle} align='start' />
     </div>
   );

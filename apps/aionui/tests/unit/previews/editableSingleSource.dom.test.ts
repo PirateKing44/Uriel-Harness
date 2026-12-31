@@ -27,7 +27,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const getFileTypeInfo = vi.hoisted(() => vi.fn());
 const getContentMetadata = vi.hoisted(() => vi.fn(async () => ({ size: 10, lastModified: 1 })));
 
-vi.mock('@/renderer/utils/file/fileType', () => ({ getFileTypeInfo }));
+vi.mock('@/renderer/utils/file/fileType', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/renderer/utils/file/fileType')>()),
+  getFileTypeInfo,
+}));
 
 vi.mock('@/common', () => ({
   ipcBridge: {

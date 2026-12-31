@@ -37,7 +37,14 @@ final class AppModel {
         if let userID { defaults.set(userID, forKey: key) }
         let identity = defaults.string(forKey: key).map { "user:" + $0 } ?? "session:" + fingerprint
         firstTurns.bind(host: host, identity: identity)
+        activityStorageKey = FirstTurnOutbox.fingerprint(host.absoluteString + "\n" + identity)
     }
+
+    private func resetAccountStorage() {
+        firstTurns.reset()
+        activityStorageKey = nil
+    }
+
     var errorMessage: String?
     var hostHealth: HealthResponse?
     var realtimeStatus: RealtimeStatus = .offline
@@ -51,6 +58,9 @@ final class AppModel {
     private(set) var integrations: IntegrationsSettings?
 
     private(set) var client: CommandCenterAPIClient?
+    /// An opaque host-and-identity scope for local Activity history. It never
+    /// contains the host, account name, or token, and changes on sign-in.
+    private(set) var activityStorageKey: String?
     private let defaults = UserDefaults.standard
     private let tokenStore = KeychainTokenStore()
     private static let launchedMarker = "didLaunchBefore"
@@ -178,7 +188,7 @@ final class AppModel {
             }
         } catch {
             tokenStore.delete()
-            firstTurns.reset()
+            resetAccountStorage()
             discardRealtime()
             phase = .signedOut
             errorMessage = "Your host Mac session expired. Sign in again."
@@ -207,7 +217,7 @@ final class AppModel {
 
     /// Sign out of this host but remember it.
     func signOut() {
-        firstTurns.reset()
+        resetAccountStorage()
         discardRealtime()
         tokenStore.delete()
         store.clear()
@@ -216,7 +226,7 @@ final class AppModel {
     }
 
     func changeHost() {
-        firstTurns.reset()
+        resetAccountStorage()
         discardRealtime()
         tokenStore.delete()
         store.clear()
@@ -355,7 +365,7 @@ final class AppModel {
             errorMessage = "Live updates reconnecting: \(message)"
         case .authenticationRequired:
             tokenStore.delete()
-            firstTurns.reset()
+            resetAccountStorage()
             discardRealtime()
             phase = .signedOut
             errorMessage = "Your host Mac session expired. Sign in again."

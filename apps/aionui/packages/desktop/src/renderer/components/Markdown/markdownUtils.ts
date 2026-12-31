@@ -187,9 +187,10 @@ export const resolveLocalFileLinkReference = (
   rawHref: string,
   resolvedHref?: string
 ): LocalFileLinkReference | null => {
-  const href = safeDecodeURIComponent((rawHref || resolvedHref || '').trim());
+  const href = (rawHref || resolvedHref || '').trim();
   if (!href) return null;
 
+  // Only a literal hash begins a line suffix. A quoted %23 belongs to the filename.
   const candidate = normalizeLocalFileHrefToPath(href);
   if (!candidate || candidate.hasInvalidHash) return null;
 
@@ -206,6 +207,7 @@ export const resolveLocalFileLinkReference = (
 
   const source = candidate.hashLocation?.line == null ? colonReference.source : 'hash';
   const { source: _source, ...publicReference } = reference;
+  if (!/^file:/i.test(href)) publicReference.filePath = safeDecodeURIComponent(publicReference.filePath);
   return {
     ...publicReference,
     rawReference: formatRawReference(publicReference, source),

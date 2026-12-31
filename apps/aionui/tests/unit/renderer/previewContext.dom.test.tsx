@@ -109,3 +109,28 @@ describe('PreviewContext scope isolation (closePreviewIfScopeChanged)', () => {
     expect(ctx.tabs[0].title).toBe('A.md');
   });
 });
+
+describe('links opened from chat', () => {
+  it('keeps a hosted page in the browser and routes a signed movie to the media viewer', () => {
+    mount();
+    act(() => ctx.openBrowserTab('https://olive.example/review?src=sample.mp4'));
+    expect(ctx.activeTab?.content_type).toBe('browser');
+    act(() => ctx.openBrowserTab('https://media.example/shot.mp4?sign=1'));
+    expect(ctx.activeTab).toMatchObject({
+      content_type: 'url',
+      content: 'https://media.example/shot.mp4?sign=1',
+      title: 'shot.mp4',
+    });
+  });
+  it('recognizes the signed-in host and does not put arbitrary websites in its file namespace', () => {
+    mount();
+    const suffix = '/#/review?kind=local&path=%2Ftmp%2Fcut.mp4';
+    act(() => ctx.openBrowserTab(window.location.origin + suffix));
+    expect(ctx.activeTab).toMatchObject({
+      content_type: 'video',
+      metadata: { fileRef: { kind: 'local', path: '/tmp/cut.mp4' }, editable: false },
+    });
+    act(() => ctx.openBrowserTab('https://foreign.example' + suffix));
+    expect(ctx.activeTab?.content_type).toBe('browser');
+  });
+});

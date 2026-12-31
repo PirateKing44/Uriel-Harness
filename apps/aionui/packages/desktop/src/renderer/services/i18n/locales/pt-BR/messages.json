@@ -1,4 +1,5 @@
 {
+  "visualUnavailable": "Não foi possível exibir esta visualização.",
   "fileChanges": "Alterações de Arquivo",
   "fileChangesCount": "{{count}} Alterações de Arquivo",
   "fileChangesCount_one": "{{count}} Alteração de Arquivo",

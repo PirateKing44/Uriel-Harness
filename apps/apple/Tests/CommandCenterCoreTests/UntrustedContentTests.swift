@@ -13,6 +13,35 @@ struct UntrustedContentTests {
         #expect(decide("HTTP://example.com") == .openWeb(URL(string: "HTTP://example.com")!))
     }
 
+    @Test func hostMediaLinksRequireExactOriginAndParseLocalAndProjectReferences() throws {
+        let host = try #require(URL(string: "https://mini.tailnet.ts.net:8443"))
+        let local = try #require(URL(string: "https://mini.tailnet.ts.net:8443/api/fs/stream?kind=local&path=%2Ftmp%2Freview.png"))
+        #expect(LinkPolicy.authenticatedHostFileReference(local, hostURL: host) == .local(path: "/tmp/review.png"))
+        let project = try #require(URL(string: "https://mini.tailnet.ts.net:8443/#/review?kind=project&pe_id=p1&relative_path=dist/index.html"))
+        #expect(LinkPolicy.authenticatedHostFileReference(project, hostURL: host) == nil)
+        let projectImage = try #require(URL(string: "https://mini.tailnet.ts.net:8443/#/review?kind=project&pe_id=p1&relative_path=dist/shot.png"))
+        #expect(LinkPolicy.authenticatedHostFileReference(projectImage, hostURL: host) == .project(peID: "p1", relativePath: "dist/shot.png"))
+        let foreign = try #require(URL(string: "https://evil.example:8443/api/fs/stream?kind=local&path=%2Ftmp%2Freview.png"))
+        #expect(LinkPolicy.authenticatedHostFileReference(foreign, hostURL: host) == nil)
+    }
+
+    @Test func privateReviewLinkPreservesEncodedNamesAndRejectsOtherOrigins() async throws {
+        let host = try #require(URL(string: "https://mini.tailnet.ts.net:8443"))
+        let suffix = "/#/review?kind=upload&path=%2Ftmp%2Fcut+%2B%20%232.mp4"
+        let url = try #require(URL(string: host.absoluteString + suffix))
+        let file = try #require(LinkPolicy.authenticatedHostFileReference(url, hostURL: host))
+        #expect(file == .upload(path: "/tmp/cut + #2.mp4"))
+        let client = CommandCenterAPIClient(baseURL: host)
+        let request = try await client.streamRequest(file: file)
+        let stream = try #require(request.url)
+        #expect(stream.absoluteString.contains("%2B"))
+        #expect(LinkPolicy.authenticatedHostFileReference(stream, hostURL: host) == file)
+        for other in ["http://mini.tailnet.ts.net:8443", "https://mini.tailnet.ts.net", "https://user@mini.tailnet.ts.net:8443"] {
+            let foreign = try #require(URL(string: other + suffix))
+            #expect(LinkPolicy.authenticatedHostFileReference(foreign, hostURL: host) == nil)
+        }
+    }
+
     @Test func hostFileLinksOpenAsFilesOnlyWhereOffered() {
         #expect(decide("/Users/me/report.md") == .openHostFile("/Users/me/report.md"))
         #expect(decide("file:///tmp/a.png") == .openHostFile("/tmp/a.png"))

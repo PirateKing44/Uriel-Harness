@@ -11,7 +11,23 @@
     "allActivity": "All activity",
     "shortAll": "All",
     "approval": "Approval needed",
-    "decision": "Decision needed"
+    "decision": "Decision needed",
+    "board": {
+      "list": "List",
+      "title": "Board",
+      "queue": "Queue",
+      "inProgress": "In Progress",
+      "needsReview": "Needs Review",
+      "complete": "Complete",
+      "move": "Move {{name}}",
+      "auto": "Follow activity",
+      "drop": "Drop a card here",
+      "hint": "Drag cards to organize work. Moving a card won’t change what an agent is doing.",
+      "loadError": "Couldn’t load the board.",
+      "saveError": "Couldn’t save the move. Try again.",
+      "retry": "Retry",
+      "manual": "Manually placed"
+    }
   },
   "send": "Send",
   "cancel": "Cancel",

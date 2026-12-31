@@ -40,6 +40,7 @@ extension ConversationView {
                         // screen centres the composer instead of stretching it.
                         .frame(maxWidth: ChatLayout.readableColumn)
                         .frame(maxWidth: .infinity)
+                        .background(Color(.systemBackground))
                 }
         }
         .navigationTitle(embedded ? "" : displayTitle)
@@ -154,33 +155,50 @@ extension ConversationView {
 
     func transcript(proxy: ScrollViewProxy) -> some View {
         let surface = surface
+        let items = chatItems
+        let displayed = transcriptWindow.rows(in: items)
         return ChatTranscriptView(
             style: surface.style,
             pin: $pin,
             proxy: proxy,
             signature: scrollSignature,
-            hasContent: !visibleMessages.isEmpty
+            hasContent: !displayed.isEmpty,
+            measureRows: true
         ) {
             if embedded {
                 embeddedHeader
             }
-            if hasEarlier {
+            if displayed.startIndex > 0 || hasEarlier {
                 earlierRow(proxy: proxy)
             }
-            ForEach(chatItems) { item in
+            ForEach(displayed) { item in
                 ChatItemRow(item: item, surface: surface)
                     .id(item.id)
             }
         } empty: {
-            if !loadedOnce, visibleMessages.isEmpty {
-                ProgressView()
-            } else if loadedOnce, visibleMessages.isEmpty, confirmations.isEmpty, errorMessage == nil {
-                ContentUnavailableView(
-                    "Say Hello",
-                    systemImage: "bubble.left.and.text.bubble.right",
-                    description: Text("Your message goes to the agent on your host Mac.")
-                )
+            if visibleMessages.isEmpty, confirmations.isEmpty, !isRunning {
+                if let messageLoadError {
+                    ContentUnavailableView {
+                        Label("Couldn’t load messages", systemImage: "exclamationmark.bubble")
+                    } description: {
+                        Text(messageLoadError)
+                    } actions: {
+                        Button("Try again") { Task { await load() } }
+                            .accessibilityIdentifier("conversation.retryLoad")
+                    }
+                } else if !loadedOnce {
+                    ProgressView("Loading messages…")
+                } else {
+                    ContentUnavailableView(
+                        "Say Hello",
+                        systemImage: "bubble.left.and.text.bubble.right",
+                        description: Text("Your message goes to the agent on your host Mac.")
+                    )
+                }
             }
+        }
+        .onChange(of: pin.pinned) {
+            if !pin.pinned { transcriptWindow.holdStart(in: items) }
         }
         // A tap on the chat puts the keyboard away, as in ChatGPT.
         .simultaneousGesture(TapGesture().onEnded { composerFocused = false })
@@ -212,23 +230,45 @@ extension ConversationView {
         }
         .frame(minHeight: 36)
         // Scrolling to the top loads the page before, as in ChatGPT.
-        .onAppear { Task { await loadEarlier(proxy: proxy) } }
+        .onScrollVisibilityChange { visible in
+            // A first layout can briefly show the top before landing at the end.
+            guard visible, !pin.pinned else { return }
+            Task { await loadEarlier(proxy: proxy) }
+        }
         .accessibilityIdentifier("conversation.loadEarlier")
     }
 
     func loadEarlier(proxy: ScrollViewProxy) async {
-        guard let client = model.client, hasEarlier, !loadingEarlier, loadedOnce, let cursor = earlierCursor else { return }
+        guard !loadingEarlier, loadedOnce else { return }
+        let items = chatItems
+        let displayed = transcriptWindow.rows(in: items)
+        let anchor = displayed.first?.id
+        if displayed.startIndex > 0 {
+            transcriptWindow.revealEarlier(in: items)
+            if let anchor {
+                // Reposition only after SwiftUI has installed the older rows.
+                let request = pin.endRequest
+                await Task.yield()
+                if request == pin.endRequest, !pin.pinned { proxy.scrollTo(anchor, anchor: .top) }
+            }
+            return
+        }
+        guard let client = model.client, hasEarlier, let cursor = earlierCursor else { return }
         loadingEarlier = true
         defer { loadingEarlier = false }
-        let anchor = visibleMessages.first?.id
+        transcriptWindow.holdStart(in: items)
+        let request = pin.endRequest
         do {
             let page = try await client.messages(conversationID: conversationID, limit: 100, before: cursor)
             let known = Set(allMessages.map(\.id))
             earlierMessages = page.items.filter { !known.contains($0.id) } + earlierMessages
+            transcriptWindow.revealEarlier(in: chatItems)
             earlierCursor = page.oldestCursor
             hasEarlier = page.hasMoreBefore && page.oldestCursor != nil && !page.items.isEmpty
-            // Keep the message that was at the top where it was.
-            if let anchor { proxy.scrollTo(anchor, anchor: .top) }
+            // Never let an older page override a jump or send made in flight.
+            if let anchor, request == pin.endRequest, !pin.pinned {
+                proxy.scrollTo(anchor, anchor: .top)
+            }
         } catch {
             errorMessage = "Earlier messages didn’t load: \(error.localizedDescription)"
         }

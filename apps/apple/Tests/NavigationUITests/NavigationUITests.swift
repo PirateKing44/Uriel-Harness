@@ -190,6 +190,68 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    /// Activity is a cross-project list. Opening an entry must replace an
+    /// already-open Projects destination with that entry's exact chat, even
+    /// when the two chats are in unrelated workspace folders.
+    func testActivityOpensTheTappedCrossProjectChatEveryTime() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureActivityNavigation", "YES"]
+        app.launch()
+
+        for key in ["alpha", "beta", "alpha"] {
+            selectTab(app, "Activity", timeout: 15)
+            let row = app.buttons["activity.chat.activity-\(key)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            XCTAssertTrue(row.label.contains("project-\(key)"), row.label)
+            row.tap()
+
+            let title = app.buttons["conversation.title"]
+            XCTAssertTrue(title.waitForExistence(timeout: 5))
+            XCTAssertTrue(title.label.contains("project-\(key)"), title.label)
+            let previous = key == "alpha" ? "beta" : "alpha"
+            XCTAssertFalse(text(app, "Reply from \(previous)").exists)
+            XCTAssertTrue(text(app, "Reply from \(key)").waitForExistence(timeout: 10))
+            XCTAssertFalse(text(app, "Reply from \(previous)").exists)
+        }
+        goBack(app)
+        XCTAssertTrue(app.buttons["chats.group.projects"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        selectTab(app, "Activity", timeout: 15)
+        XCTAssertTrue(app.buttons["activity.chat.activity-alpha"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testActivityKeepsReadHermesCompletionAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launch()
+        selectTab(app, "Activity", timeout: 15)
+        let recap = app.buttons["activity.hermes.sample-agent.recap"]
+        XCTAssertTrue(recap.waitForExistence(timeout: 8))
+        recap.tap()
+        XCTAssertTrue(app.buttons["hermes.agentPicker"].waitForExistence(timeout: 8))
+        selectTab(app, "Activity")
+        XCTAssertTrue(recap.waitForExistence(timeout: 5))
+        app.terminate()
+        // The host no longer has an unread marker on the next launch.
+        app.launchArguments += ["-FixtureRecapSeen", "YES"]
+        app.launch()
+        selectTab(app, "Activity", timeout: 15)
+        XCTAssertTrue(recap.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons.matching(identifier: "activity.hermes.sample-agent.recap").count, 1)
+        capture("Completed activity after relaunch")
+
+        // Switching views must keep the read completion in the list.
+        let board = app.buttons["activity.boardView"]
+        XCTAssertTrue(board.waitForExistence(timeout: 5))
+        board.tap()
+        let list = app.buttons["activity.listView"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Queue"].waitForExistence(timeout: 5))
+        list.tap()
+        XCTAssertTrue(recap.waitForExistence(timeout: 5))
+    }
+
     func testHermesTabIsAbsentWhenHermesIsOff() {
         let app = XCUIApplication()
         app.launchArguments += ["-NavHermesMode", "off"]
@@ -292,6 +354,159 @@ final class NavigationUITests: XCTestCase {
         capture("Steered follow-up")
     }
 
+    /// Freeze a screen point before the Send control disappears. Resolving a
+    /// new coordinate for each tap would hide any movement under the thumb.
+    func testQueuedSendNowUsesTheOriginalSendCoordinateAndRestoresStop() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureProjectTranscript", "busy", "-uriel.composer.busyEnter", "queue"]
+        app.launch()
+        XCTAssertTrue(text(app, "Working").waitForExistence(timeout: 12))
+        let draft = app.descendants(matching: .any).matching(identifier: "composer.draft").firstMatch
+        let send = app.buttons["composer.send"]
+        let queue = text(app, "Queued, sends")
+        draft.tap()
+        draft.typeText("Check the calendar")
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        let point = CGPoint(x: send.frame.midX, y: send.frame.midY)
+        let thumb = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+        thumb.tap()
+        XCTAssertTrue(queue.waitForExistence(timeout: 5))
+        let actions = app.buttons["composer.queueActions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 5))
+        XCTAssertTrue(actions.frame.contains(point))
+        XCTAssertTrue(app.buttons["composer.stop"].isHittable)
+        capture("Quick steer queued")
+        thumb.tap()
+        let sendNow = app.buttons["composer.queueSendNow"]
+        XCTAssertTrue(sendNow.waitForExistence(timeout: 5))
+        XCTAssertTrue(sendNow.frame.contains(point))
+        capture("Quick steer actions")
+        thumb.tap()
+        XCTAssertTrue(queue.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["composer.stop"].waitForExistence(timeout: 5))
+        XCTAssertFalse(actions.exists)
+        XCTAssertTrue(text(app, "Check the calendar").waitForExistence(timeout: 5))
+    }
+
+    func testMultipleQueuedMessagesCanBeEditedAndRemoved() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureProjectTranscript", "busy", "-uriel.composer.busyEnter", "queue"]
+        app.launch()
+        XCTAssertTrue(text(app, "Working").waitForExistence(timeout: 12))
+        let draft = app.descendants(matching: .any).matching(identifier: "composer.draft").firstMatch
+        let actions = app.buttons["composer.queueActions"]
+        for message in ["First queued message", "Second queued message"] {
+            draft.tap()
+            draft.typeText(message)
+            XCTAssertFalse(actions.exists)
+            app.buttons["composer.send"].tap()
+            XCTAssertTrue(actions.waitForExistence(timeout: 5))
+        }
+
+        actions.tap()
+        let edit = app.buttons["composer.queueEdit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 4))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.22)).tap()
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 4))
+        actions.tap()
+        edit.tap()
+        let editor = app.descendants(matching: .any).matching(identifier: "composer.queuedEditor").firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertTrue((editor.value as? String)?.contains("Second queued message") == true)
+        editor.tap()
+        editor.typeText(" revised")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(text(app, "revised").waitForExistence(timeout: 5))
+        actions.tap()
+        app.buttons["composer.queueRemove"].tap()
+        XCTAssertTrue(text(app, "revised").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(text(app, "First queued message").exists)
+        XCTAssertTrue(actions.isHittable)
+    }
+
+    func testProjectHistoryExpandsCollapsesAndRemainsSearchable() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureProjectHistory", "YES"]
+        app.launch()
+        let toggle = app.buttons["Show more"]
+        let older = text(app, "History chat 1")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 12))
+        for index in 3...5 { XCTAssertTrue(text(app, "History chat \(index)").exists) }
+        XCTAssertFalse(older.exists)
+        XCTAssertFalse(text(app, "History chat 2").exists)
+        capture("Recent project chats")
+        toggle.tap()
+        XCTAssertTrue(older.waitForExistence(timeout: 4))
+        let collapse = app.buttons["Show less"]
+        // Teams may still be expanded from a previous visit. In that case
+        // the additional chats put the last row below the tab bar.
+        if !collapse.exists || !collapse.isHittable { app.swipeUp() }
+        XCTAssertTrue(collapse.waitForExistence(timeout: 4))
+        collapse.tap()
+        XCTAssertTrue(older.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+        let search = app.searchFields.firstMatch
+        if !search.exists || !search.isHittable { app.swipeDown() }
+        search.tap()
+        search.typeText("History chat 1")
+        XCTAssertTrue(older.waitForExistence(timeout: 4))
+    }
+
+    /// A project needs an attention mark even when the chat that needs an
+    /// approval falls outside its three-chat compact preview.
+    func testProjectAttentionMarkIncludesHiddenWaitingChat() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureProjectAttention", "YES"]
+        app.launch()
+        let mark = app.descendants(matching: .any)
+            .matching(identifier: "chats.projectAttention.Fixture project")
+            .firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 12), "Project attention mark missing")
+        XCTAssertTrue(mark.label.contains("Waiting for your approval"))
+        XCTAssertFalse(text(app, "Attention chat 1").exists, "The waiting chat should be hidden by the compact preview")
+        capture("Project attention mark")
+    }
+
+    func testTranscriptRepairsAnEmptyViewportWithoutATap() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureTranscriptGap", "YES"]
+        app.launch()
+        let row = app.staticTexts["Visible after recovery"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertFalse(app.buttons["Show latest messages"].exists)
+    }
+
+    func testRunningProjectRecoversFromFailedPageAndMissingApprovals() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-FixtureProjectTranscript", "mixed"]
+        app.launch()
+        let retry = app.buttons["conversation.retryLoad"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 12))
+        retry.tap()
+        let last = text(app, "Latest project update 100")
+        XCTAssertTrue(last.waitForExistence(timeout: 12))
+        XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        XCTAssertTrue(text(app, "refresh approvals").waitForExistence(timeout: 5))
+        let jump = app.buttons["conversation.scrollToBottom"]
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(jump.waitForExistence(timeout: 4))
+        // Let the blank-viewport check settle. Reading history must not trigger it.
+        Thread.sleep(forTimeInterval: 1.3)
+        XCTAssertTrue(jump.isHittable)
+        let composer = app.descendants(matching: .any).matching(identifier: "composer.draft").firstMatch
+        XCTAssertGreaterThan(last.frame.minY, composer.frame.minY)
+        capture("Reading the running project")
+        jump.tap()
+        XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 4))
+        XCTAssertLessThan(last.frame.maxY, composer.frame.minY)
+        capture("Running project after jumping")
+    }
+
     func testLongProjectTranscriptOpensWithLatestReplyAboveComposer() {
         let app = XCUIApplication()
         app.launchArguments += ["-FixtureProjectTranscript", "delayed"]
@@ -313,6 +528,9 @@ final class NavigationUITests: XCTestCase {
         QuiescenceSkip.during {
             start.press(forDuration: 0.01, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
             XCTAssertTrue(jump.waitForExistence(timeout: 3))
+            XCTAssertTrue(jump.isHittable)
+            XCTAssertLessThanOrEqual(jump.frame.maxY, composer.frame.minY)
+            capture("Jump above the composer")
             jump.tap()
         }
         XCTAssertTrue(jump.waitForNonExistence(timeout: 4))

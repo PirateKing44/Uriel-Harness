@@ -16,6 +16,11 @@ struct ActivityHomeView: View {
   @State private var isLoading = true
   @State private var failureMessage: String?
   @State private var refreshTask: Task<Void, Never>?
+  @State private var savingBoard = false
+  @State private var boardRevision = 0
+  @State private var boardError: String?
+  @AppStorage("activity.boardView") private var boardView = false
+  @State private var boardPlacements: [String: String] = [:]
 
   private enum ActivityFilter: String, CaseIterable, Identifiable {
     case all, needsYou, inProgress
@@ -23,93 +28,52 @@ struct ActivityHomeView: View {
     var title: String { self == .all ? "All" : self == .needsYou ? "Needs you" : "In progress" }
   }
 
-  private var overview: ActivityOverview {
-    ActivityOverview(
+  var body: some View {
+    let overview = ActivityOverview(
       conversations: store.conversations, pending: activity.isWaiting,
       generating: activity.isGenerating, unread: activity.hasCompletionUnread)
-  }
-  private var hermesThreads: [HermesThreadActivity] { hermesActivity?.activity?.threads ?? [] }
-  private var needsYouCount: Int {
-    overview.waiting.count + hermesThreads.filter { $0.state == HermesThreadActivity.waiting }.count
-  }
-  private var inProgressCount: Int {
-    overview.running.count + hermesThreads.filter { $0.state == HermesThreadActivity.working }.count
-  }
-
-  var body: some View {
+    let hermesThreads = hermesActivity?.activity?.threads ?? []
+    let hermesHistory = hermesActivity?.completedHistory.threads ?? []
+    let hermesWaiting = hermesThreads.filter { $0.state == HermesThreadActivity.waiting }
+    let hermesRunning = hermesThreads.filter { $0.state == HermesThreadActivity.working }
+    let projectNames = store.sections.reduce(into: [String: String]()) { names, section in
+      for conversation in section.conversations { names[conversation.id] = section.title }
+    }
+    let completed = ActivityHistoryEntry.completed(
+      conversations: overview.completed, hermes: hermesHistory)
+    let needsYouCount = overview.waiting.count + hermesWaiting.count
+    let inProgressCount = overview.running.count + hermesRunning.count
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 22) {
-          HStack {
-            Menu {
-              Button("Projects") { router.tab = .projects }
-              if hermesActivity != nil { Button("Hermes") { router.tab = .hermes } }
-            } label: {
-              Image(systemName: "line.3.horizontal")
-                .font(.body.weight(.semibold)).frame(width: 32, height: 32)
-            }.tint(.primary)
-            Text("Activity").font(.title3.weight(.bold))
-            Spacer()
-            Menu {
-              Button("All activity") { filter = .all }
-              Button("Needs you") { filter = .needsYou }
-              Button("In progress") { filter = .inProgress }
-              Divider()
-              Button("Refresh", systemImage: "arrow.clockwise") {
-                scheduleRefresh(force: true, immediately: true)
-              }
-            } label: {
-              Image(systemName: "slider.horizontal.3")
-                .font(.body.weight(.semibold)).frame(width: 32, height: 32)
+      Group {
+        if boardView {
+          VStack(spacing: 0) {
+            boardHeader
+            Text("Drag cards to organize work. Moving a card won’t change what an agent is doing.")
+              .font(.footnote).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 12)
+            if let error = boardError ?? failureMessage {
+              Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
             }
-            .tint(.primary)
-            .accessibilityLabel("Activity settings")
+            ActivityBoardView(activity: activity, hermesActivity: hermesActivity,
+                              placements: boardPlacements, savePlacement: savePlacement)
+              .disabled(savingBoard)
+              .task { await loadBoardPlacements() }
           }
-          HStack {
-            Text("All projects").font(.title2.weight(.bold))
-            Spacer()
-            Menu {
-              Button("All activity") { filter = .all }
-              Button("Needs you") { filter = .needsYou }
-              Button("In progress") { filter = .inProgress }
-            } label: {
-              Label(filterLabel, systemImage: "slider.horizontal.3")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-            .tint(.primary)
-          }
-          HStack(spacing: 0) {
-            filterButton(.all, title: "All", count: 0, color: .clear)
-            filterButton(.needsYou, title: "Needs you", count: needsYouCount, color: .orange)
-            filterButton(.inProgress, title: "In progress", count: inProgressCount, color: .blue)
-          }
-          .padding(4)
-          .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-          .accessibilityIdentifier("activity.filter")
-          if let failureMessage {
-            Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
-              .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
-          }
-          if filter == .all || filter == .needsYou { approvals }
-          if filter == .needsYou && needsYouCount == 0 && !isLoading {
-            Text("Nothing needs approval").foregroundStyle(.secondary)
-          }
-          if filter == .all || filter == .inProgress { runningWork }
-          if filter == .all { completedWork }
+        } else {
+          activityList(overview: overview, waiting: hermesWaiting, running: hermesRunning,
+                       completed: completed, projectNames: projectNames)
         }
-        .padding(.horizontal, 16).padding(.bottom, 28)
       }
       .background(Color(.systemBackground))
       .toolbar(.hidden, for: .navigationBar)
       .overlay {
-        if isLoading {
+        if !boardView && isLoading && needsYouCount == 0 && inProgressCount == 0 && completed.isEmpty {
           ProgressView("Loading activity…")
-        } else if failureMessage == nil && store.conversations.isEmpty && hermesThreads.isEmpty {
+        } else if !boardView && filter == .all && failureMessage == nil && needsYouCount == 0 && inProgressCount == 0 && completed.isEmpty {
           ContentUnavailableView(
             "No activity yet", systemImage: "waveform.path.ecg",
             description: Text("Project work and Hermes threads will appear here."))
+            .allowsHitTesting(false)
         }
 
       }
@@ -123,6 +87,149 @@ struct ActivityHomeView: View {
       if model.realtimeStatus == .connected { scheduleRefresh(force: true) }
     }
 
+  }
+
+  private func activityList(
+    overview: ActivityOverview, waiting hermesWaiting: [HermesThreadActivity],
+    running hermesRunning: [HermesThreadActivity], completed: [ActivityHistoryEntry],
+    projectNames: [String: String]
+  ) -> some View {
+    let needsYouCount = overview.waiting.count + hermesWaiting.count
+    let inProgressCount = overview.running.count + hermesRunning.count
+    return ScrollView {
+      LazyVStack(alignment: .leading, spacing: 22) {
+        HStack {
+          Menu {
+            Button("Projects") { router.tab = .projects }
+            if hermesActivity != nil { Button("Hermes") { router.tab = .hermes } }
+          } label: {
+            Image(systemName: "line.3.horizontal")
+              .font(.body.weight(.semibold)).frame(width: 32, height: 32)
+          }.tint(.primary)
+          Text("Activity").font(.title3.weight(.bold))
+          Spacer()
+          Button("Board", systemImage: "rectangle.split.3x1") { boardView = true }
+            .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+            .accessibilityIdentifier("activity.boardView")
+          Menu {
+            Button("All activity") { filter = .all }
+            Button("Needs you") { filter = .needsYou }
+            Button("In progress") { filter = .inProgress }
+            Divider()
+            Button("Refresh", systemImage: "arrow.clockwise") {
+              scheduleRefresh(force: true, immediately: true)
+            }
+          } label: {
+            Image(systemName: "slider.horizontal.3")
+              .font(.body.weight(.semibold)).frame(width: 32, height: 32)
+          }
+          .tint(.primary)
+          .accessibilityLabel("Activity settings")
+        }
+        HStack {
+          Text("All projects").font(.title2.weight(.bold))
+          Spacer()
+          Menu {
+            Button("All activity") { filter = .all }
+            Button("Needs you") { filter = .needsYou }
+            Button("In progress") { filter = .inProgress }
+          } label: {
+            Label(filterLabel, systemImage: "slider.horizontal.3")
+              .font(.subheadline.weight(.semibold))
+              .padding(.horizontal, 12).padding(.vertical, 9)
+              .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+          }
+          .tint(.primary)
+        }
+        HStack(spacing: 0) {
+          filterButton(.all, title: "All", count: 0, color: .clear)
+          filterButton(.needsYou, title: "Needs you", count: needsYouCount, color: .orange)
+          filterButton(.inProgress, title: "In progress", count: inProgressCount, color: .blue)
+        }
+        .padding(4)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityIdentifier("activity.filter")
+        if let failureMessage {
+          Label(failureMessage, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+        }
+        if filter == .all || filter == .needsYou {
+          approvals(chats: overview.waiting, hermes: hermesWaiting, count: needsYouCount)
+        }
+        if filter == .needsYou && needsYouCount == 0 && !isLoading {
+          Text("Nothing needs approval").foregroundStyle(.secondary)
+        }
+        if filter == .all || filter == .inProgress {
+          runningWork(chats: overview.running, hermes: hermesRunning, projectNames: projectNames)
+        }
+        if filter == .inProgress && inProgressCount == 0 && !isLoading {
+          Text("Nothing in progress").foregroundStyle(.secondary)
+        }
+        if filter == .all, !completed.isEmpty {
+          Text("Completed  \(completed.count)").font(.headline.weight(.bold))
+          ForEach(completed) { entry in
+            completedRow(entry, projectNames: projectNames)
+          }
+        }
+      }
+      .padding(.horizontal, 16).padding(.bottom, 28)
+    }
+  }
+
+  private var boardHeader: some View {
+    HStack {
+      Text("Activity").font(.title3.weight(.bold))
+      Spacer()
+      Button("List", systemImage: "list.bullet") { boardView = false }
+        .labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+        .accessibilityIdentifier("activity.listView")
+      Menu {
+        Button("Refresh", systemImage: "arrow.clockwise") {
+          scheduleRefresh(force: true, immediately: true)
+          Task { await loadBoardPlacements() }
+        }
+      } label: {
+        Image(systemName: "ellipsis.circle").font(.title3)
+      }
+      .accessibilityLabel("Activity settings")
+    }
+    .padding(.horizontal, 16).padding(.vertical, 12)
+  }
+
+  private func loadBoardPlacements() async {
+    guard let client = model.client, !savingBoard else { return }
+    let revision = boardRevision
+    do {
+      let value = try await client.clientSetting(ActivityBoardPlacement.settingKey)
+      guard !Task.isCancelled, revision == boardRevision else { return }
+      boardPlacements = value?.objectValue?.compactMapValues { $0.stringValue } ?? [:]
+      boardError = nil
+    } catch {
+      if !Task.isCancelled, revision == boardRevision {
+        boardError = "Couldn’t load card positions. Refresh to try again."
+      }
+    }
+  }
+
+  private func savePlacement(_ path: String, _ column: ActivityBoardColumn?) {
+    guard let client = model.client, !savingBoard, boardPlacements[path] != column?.rawValue else { return }
+    boardRevision += 1
+    let previous = boardPlacements
+    boardPlacements[path] = column?.rawValue
+    savingBoard = true
+    boardError = nil
+    Task {
+      defer { savingBoard = false }
+      do {
+        let latest = try await client.clientSetting(ActivityBoardPlacement.settingKey)
+        let merged = ActivityBoardPlacement.merged(latest: latest, path: path, column: column)
+        try await client.updateClientSettings([ActivityBoardPlacement.settingKey: merged])
+        boardPlacements = merged.objectValue?.compactMapValues { $0.stringValue } ?? [:]
+      } catch {
+        boardPlacements = previous
+        boardError = "Couldn’t save the move. Try again."
+      }
+    }
   }
 
   private var filterLabel: String {
@@ -152,12 +259,13 @@ struct ActivityHomeView: View {
     .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
   }
 
-  @ViewBuilder private var approvals: some View {
-    let hermesWaiting = hermesThreads.filter { $0.state == HermesThreadActivity.waiting }
-    if !overview.waiting.isEmpty || !hermesWaiting.isEmpty {
+  @ViewBuilder private func approvals(
+    chats: [ConversationSummary], hermes: [HermesThreadActivity], count: Int
+  ) -> some View {
+    if !chats.isEmpty || !hermes.isEmpty {
       VStack(alignment: .leading, spacing: 12) {
-        Text("Needs you  \(needsYouCount)").font(.headline.weight(.bold))
-        ForEach(overview.waiting) { conversation in
+        Text("Needs you  \(count)").font(.headline.weight(.bold))
+        ForEach(chats) { conversation in
           let requests = confirmations[conversation.id] ?? []
           if requests.isEmpty {
             activityRow(conversation, icon: "hand.raised.fill", subtitle: "Review in chat")
@@ -165,34 +273,34 @@ struct ActivityHomeView: View {
             ForEach(requests, id: \.id) { approvalCard(conversation, confirmation: $0) }
           }
         }
-        ForEach(hermesWaiting, id: \.sessionId) { hermesRow($0, icon: "bolt.horizontal.circle") }
+        ForEach(hermes, id: \.activityID) { hermesRow($0, icon: "bolt.horizontal.circle") }
       }
     }
   }
 
-  @ViewBuilder private var runningWork: some View {
-    let hermesRunning = hermesThreads.filter { $0.state == HermesThreadActivity.working }
-    if !overview.running.isEmpty || !hermesRunning.isEmpty {
+  @ViewBuilder private func runningWork(
+    chats: [ConversationSummary], hermes: [HermesThreadActivity], projectNames: [String: String]
+  ) -> some View {
+    if !chats.isEmpty || !hermes.isEmpty {
       VStack(alignment: .leading, spacing: 5) {
-        Text("In progress  \(overview.running.count + hermesRunning.count)").font(.headline.weight(.bold))
-        ForEach(overview.running) {
-          activityRow($0, icon: "circle.dotted", subtitle: projectName(for: $0))
+        Text("In progress  \(chats.count + hermes.count)").font(.headline.weight(.bold))
+        ForEach(chats) {
+          activityRow($0, icon: "circle.dotted", subtitle: projectNames[$0.id] ?? "Chats")
         }
-        ForEach(hermesRunning, id: \.sessionId) { hermesRow($0, icon: "circle.dotted") }
+        ForEach(hermes, id: \.activityID) { hermesRow($0, icon: "circle.dotted") }
       }
     }
   }
 
-  @ViewBuilder private var completedWork: some View {
-    let hermesCompleted = hermesThreads.filter { $0.state == HermesThreadActivity.completed }
-    if !overview.completed.isEmpty || !hermesCompleted.isEmpty {
-      VStack(alignment: .leading, spacing: 5) {
-        Text("Completed  \(overview.completed.count + hermesCompleted.count)").font(.headline.weight(.bold))
-        ForEach(overview.completed) {
-          activityRow($0, icon: "checkmark.circle", subtitle: projectName(for: $0))
-        }
-        ForEach(hermesCompleted, id: \.sessionId) { hermesRow($0, icon: "checkmark.circle") }
-      }
+  @ViewBuilder private func completedRow(
+    _ entry: ActivityHistoryEntry, projectNames: [String: String]
+  ) -> some View {
+    switch entry {
+    case let .conversation(conversation):
+      activityRow(
+        conversation, icon: "checkmark.circle", subtitle: projectNames[conversation.id] ?? "Chats")
+    case let .hermes(thread):
+      hermesRow(thread, icon: "checkmark.circle")
     }
   }
 
@@ -236,7 +344,9 @@ struct ActivityHomeView: View {
         Text(lastUpdated(conversation), format: .relative(presentation: .named)).font(.caption)
           .foregroundStyle(.tertiary).lineLimit(1)
         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
-      }.padding(.vertical, 11)
+      }
+      .padding(.vertical, 11)
+      .contentShape(Rectangle())
     }.buttonStyle(.plain)
       .accessibilityIdentifier("activity.chat.\(conversation.id)")
   }
@@ -254,9 +364,13 @@ struct ActivityHomeView: View {
             .foregroundStyle(.secondary)
         }
         Spacer()
+        if thread.atMs > 0 {
+          Text(Date(timeIntervalSince1970: Double(thread.atMs) / 1_000), format: .relative(presentation: .named))
+            .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+        }
         Image(systemName: "arrow.up.forward.app").font(.caption.weight(.bold)).foregroundStyle(
           .tertiary)
-      }.padding(.vertical, 11)
+      }.padding(.vertical, 11).contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityIdentifier(
       "activity.hermes.\(thread.profile).\(thread.sessionId)")
   }
@@ -278,6 +392,7 @@ struct ActivityHomeView: View {
         Spacer()
         Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
       }
+      .contentShape(Rectangle())
     }.buttonStyle(.plain)
   }
 

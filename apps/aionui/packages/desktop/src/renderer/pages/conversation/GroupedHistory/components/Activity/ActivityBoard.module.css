@@ -1,0 +1,213 @@
+.hint,
+.error {
+  color: var(--sub);
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.error {
+  color: rgb(var(--danger-6));
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(210px, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  gap: clamp(10px, 1.2cqi, 20px);
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+}
+.lane {
+  --tone: var(--sub);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--soft);
+  border: 1px solid transparent;
+  border-radius: 15px;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+.lane[data-column='inProgress'] {
+  --tone: var(--work-dot, var(--unread-dot));
+}
+.lane[data-column='needsReview'] {
+  --tone: var(--wait-dot);
+}
+.lane[data-column='complete'] {
+  --tone: var(--ok);
+}
+.lane[data-over='true'] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--paper));
+}
+.lane h2 {
+  font-size: 14px;
+  font-weight: 640;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 15px 14px 12px;
+}
+.lane h2::before,
+.live::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+.lane h2 span {
+  color: var(--sub);
+  font-size: 12px;
+  background: var(--paper);
+  border-radius: 7px;
+  min-width: 21px;
+  padding: 2px 5px;
+  text-align: center;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+.stack {
+  padding: 1px 9px 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-y: contain;
+}
+.empty {
+  border: 1px dashed color-mix(in srgb, var(--sub) 34%, transparent);
+  color: var(--sub);
+  font-size: 13px;
+  border-radius: 11px;
+  text-align: center;
+  padding: 36px 8px;
+}
+.card,
+.preview {
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.card + .card {
+  margin-top: 9px;
+}
+.card[data-dragging='true'] {
+  opacity: 0.35;
+}
+.card:hover,
+.card:focus-within {
+  border-color: color-mix(in srgb, var(--tone) 50%, var(--line));
+}
+.card .open,
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  text-align: start;
+  height: auto;
+  width: 100%;
+  padding: 13px;
+  box-sizing: border-box;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.card .open:hover {
+  background: transparent;
+  color: var(--ink);
+}
+.preview {
+  cursor: grabbing;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.project,
+.meta,
+.live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sub);
+  min-width: 0;
+}
+.project {
+  padding-inline-end: 22px;
+  font-weight: 580;
+}
+.project > span:nth-child(2),
+.meta > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.card strong,
+.preview strong {
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.meta img,
+.meta svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.meta time {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.live {
+  --tone: var(--work-dot, var(--unread-dot));
+  font-weight: 600;
+}
+.live[data-state='waiting'] {
+  --tone: var(--wait-dot);
+  color: var(--accent);
+}
+.live[data-state='completed'] {
+  --tone: var(--ok);
+}
+.actions {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 32px;
+}
+.card .actions :global(.arco-select.arco-select-single .arco-select-view) {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sub);
+  border-radius: 8px;
+  text-align: center;
+}
+.actions :global(.arco-select-view-value) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@container (max-width:620px) {
+  .board {
+    grid-template-columns: repeat(4, minmax(min(78cqi, 310px), 1fr));
+  }
+  .hint {
+    margin-bottom: 14px;
+  }
+}

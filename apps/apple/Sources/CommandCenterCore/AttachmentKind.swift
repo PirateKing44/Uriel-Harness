@@ -10,8 +10,8 @@ public enum AttachmentKind: String, Sendable, CaseIterable {
     case pdf
     case file
 
-    private static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "webm", "avi"]
-    private static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac"]
+    private static let videoExtensions: Set<String> = ["mov", "mp4", "m4v", "webm", "avi", "mkv", "ogv", "mpeg", "mpg"]
+    private static let audioExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "ogg", "flac", "oga", "opus", "aiff", "weba"]
 
     public init(name: String) {
         let ext = (name as NSString).pathExtension.lowercased()

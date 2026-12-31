@@ -6,6 +6,7 @@
 
 import React, { useMemo } from 'react';
 import MarkdownView from '@renderer/components/Markdown';
+import AssistantMarkdown from '@renderer/components/Markdown/visualReplies/AssistantMarkdown';
 import { hideStreamingMediaTags, parseMediaSegments, type HermesMediaRef } from '@renderer/pages/hermes/logic/media';
 import type { HermesMedia } from '@renderer/pages/hermes/logic/types';
 import FileCard from './FileCard';
@@ -147,6 +148,7 @@ export const MediaStrip: React.FC<{ media: HermesMedia[] }> = ({ media }) => {
 };
 
 type MediaMarkdownProps = {
+  assistantReply?: boolean;
   text: string;
   media?: HermesMedia[];
   /** Still streaming: raw `MEDIA:` tags are hidden until the host renders them. */
@@ -158,18 +160,19 @@ type MediaMarkdownProps = {
  * thumbnails (a grid for runs), video and audio as players, anything else as a
  * file card.
  */
-const MediaMarkdown: React.FC<MediaMarkdownProps> = ({ text, media, streaming = false }) => {
+const MediaMarkdown: React.FC<MediaMarkdownProps> = ({ text, media, streaming = false, assistantReply = false }) => {
+  const Reply = assistantReply ? AssistantMarkdown : MarkdownView;
   const segments = useMemo(() => (streaming ? null : parseMediaSegments(text, media ?? [])), [text, media, streaming]);
   if (streaming || !segments) {
-    return <MarkdownView codeStyle={CODE_STYLE}>{hideStreamingMediaTags(text)}</MarkdownView>;
+    return <Reply codeStyle={CODE_STYLE}>{hideStreamingMediaTags(text)}</Reply>;
   }
   return (
     <>
       {segments.map((segment, index) =>
         segment.kind === 'markdown' ? (
-          <MarkdownView key={index} codeStyle={CODE_STYLE}>
+          <Reply key={index} codeStyle={CODE_STYLE}>
             {segment.text}
-          </MarkdownView>
+          </Reply>
         ) : (
           <MediaRun key={index} refs={segment.refs} />
         )

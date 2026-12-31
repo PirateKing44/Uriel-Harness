@@ -45,6 +45,35 @@ public struct ChatItem: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Start with a small measured page even when a chat has hundreds of
+/// long Markdown replies. While reading history, keep the first rendered
+/// row stable as live rows arrive. Older pages use the same row identities.
+public struct ProjectTranscriptWindow: Sendable {
+    private let pageSize: Int
+    private var firstID: String?
+
+    public init(pageSize: Int = 24) {
+        self.pageSize = max(1, pageSize)
+    }
+
+    public func rows(in items: [ChatItem]) -> ArraySlice<ChatItem> {
+        if let firstID, let index = items.firstIndex(where: { $0.id == firstID }) {
+            return items[index...]
+        }
+        return items.suffix(pageSize)
+    }
+
+    public mutating func holdStart(in items: [ChatItem]) {
+        firstID = rows(in: items).first?.id
+    }
+
+    public mutating func revealEarlier(in items: [ChatItem]) {
+        let start = rows(in: items).startIndex
+        guard start > 0 else { return }
+        firstID = items[max(0, start - pageSize)].id
+    }
+}
+
 /// A message on any surface, already split into what the bubble shows.
 public struct ChatMessage: Equatable, Sendable {
     public enum Role: Equatable, Sendable { case user, assistant, system }

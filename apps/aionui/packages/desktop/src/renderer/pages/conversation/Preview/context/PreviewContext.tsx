@@ -15,6 +15,7 @@ import { isBrowserMcpActivity, isBrowserMcpSettled } from '../browser/agentActiv
 import { maybeNotifyFirstAgentBrowserUse } from '../browser/firstUseNotice';
 import { listPersistedPreviewScopeKeys, previewScopeStorageKey, type PreviewScopeKey } from './previewScope';
 import { peKey } from '@/renderer/pages/conversation/explorer/explorerModel';
+import { mediaFromLink } from '../components/MediaReview/mediaLinks';
 import { reflessTabKey } from './reflessTabKey';
 import { onPreviewWatchChange, reconcilePreviewWatch, resetPreviewWatch } from './previewWatchStore';
 
@@ -233,7 +234,15 @@ const MAX_PERSISTED_TAB_CONTENT_LENGTH = 80_000;
  * office renders through its own process, and an unsupported format has nothing to
  * render. Reloading these means telling their viewer to re-fetch, not re-reading text.
  */
-const CONTENT_FREE_PREVIEW_TYPES = new Set<PreviewContentType>(['pdf', 'word', 'excel', 'ppt', 'unsupported']);
+const CONTENT_FREE_PREVIEW_TYPES = new Set<PreviewContentType>([
+  'audio',
+  'video',
+  'pdf',
+  'word',
+  'excel',
+  'ppt',
+  'unsupported',
+]);
 
 /**
  * Types whose content can be fetched again from the file, so storing it is pointless.
@@ -282,6 +291,8 @@ const PERSISTABLE_CONTENT_TYPES = new Set<PreviewContentType>([
   'csv',
   'diff',
   'browser',
+  'audio',
+  'video',
   'image',
   'pdf',
   'word',
@@ -876,6 +887,17 @@ export const PreviewProvider: React.FC<{ children: React.ReactNode }> = ({ child
    */
   const openBrowserTab = useCallback(
     (url?: string) => {
+      const media = url && mediaFromLink(url);
+      if (media) {
+        // Remote links keep their exact signed URL only in this session.
+        openPreview(media.url ?? '', media.fileRef ? media.kind : 'url', {
+          title: media.name,
+          file_name: media.name,
+          fileRef: media.fileRef,
+          editable: false,
+        });
+        return;
+      }
       openPreview(url?.trim() || BROWSER_BLANK_URL, 'browser');
     },
     [openPreview]

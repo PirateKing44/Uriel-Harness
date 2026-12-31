@@ -278,6 +278,31 @@ private let activityJSON = """
     #expect(activity.markingSeen(profile: "sample-agent", sessionId: "deploy") == activity)
 }
 
+@Test func completedHermesHistoryKeepsSeenWorkUntilTheThreadRunsAgain() throws {
+    var history = HermesCompletedHistory()
+    let completed = HermesThreadActivity(profile: "sample-agent", sessionId: "recap", state: "completed", atMs: 40)
+    history.reconcile(live: [completed])
+    history = try JSONDecoder().decode(HermesCompletedHistory.self, from: JSONEncoder().encode(history))
+    history.reconcile(live: [completed])
+    #expect(history.threads == [completed])
+
+    // A host refresh after the read has no completed marker, so the local
+    // Activity timeline retains the completed work.
+    history.reconcile(live: [])
+    #expect(history.threads == [completed])
+
+    // The next live state supersedes the old completed row.
+    history.reconcile(live: [HermesThreadActivity(profile: "sample-agent", sessionId: "recap", state: "working", atMs: 50)])
+    #expect(history.threads.isEmpty)
+}
+
+@Test func activityHistoryOrdersChatAndHermesCompletionsDeterministically() {
+    let chat = ConversationSummary(id: "chat", name: "Chat", modifiedAt: 50)
+    let hermes = HermesThreadActivity(profile: "sample-agent", sessionId: "job", state: "completed", atMs: 50)
+    let entries = ActivityHistoryEntry.completed(conversations: [chat], hermes: [hermes])
+    #expect(entries.map(\.id) == ["chat/chat", "hermes/sample-agent/job"])
+}
+
 @Test func threadRowStatusPrecedence() throws {
     func thread(running: Bool = false, waiting: Bool = false) -> HermesThread {
         HermesThread(sessionId: "s", source: "gui", running: running, waiting: waiting)

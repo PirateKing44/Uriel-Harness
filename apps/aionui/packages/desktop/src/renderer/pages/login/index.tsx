@@ -2,7 +2,6 @@ import loginLogo from '@renderer/assets/logos/brand/app.png';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { changeLanguage } from '@/renderer/services/i18n';
-import { useNavigate } from 'react-router-dom';
 import AppLoader from '@renderer/components/layout/AppLoader';
 import { useAuth } from '../../hooks/context/AuthContext';
 import './LoginPage.css';
@@ -14,7 +13,6 @@ type MessageState = {
 
 const LoginPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const { status, login } = useAuth();
 
   const [username, setUsername] = useState('');
@@ -52,12 +50,6 @@ const LoginPage: React.FC = () => {
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (status === 'authenticated') {
-      void navigate('/guid', { replace: true });
-    }
-  }, [navigate, status]);
 
   const clearMessageLater = useCallback(() => {
     if (messageTimer.current) {
@@ -121,9 +113,7 @@ const LoginPage: React.FC = () => {
         const successText = t('login.success');
         showMessage({ type: 'success', text: successText });
 
-        window.setTimeout(() => {
-          void navigate('/guid', { replace: true });
-        }, 600);
+        // The router owns the destination, including the original private review link.
       } else {
         const errorText = (() => {
           switch (result.code) {
@@ -146,7 +136,7 @@ const LoginPage: React.FC = () => {
 
       setLoading(false);
     },
-    [login, navigate, password, showMessage, t, username]
+    [login, password, showMessage, t, username]
   );
 
   if (status === 'checking') {

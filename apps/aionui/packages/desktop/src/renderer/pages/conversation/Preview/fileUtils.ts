@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { AUDIO_EXTENSIONS, VIDEO_EXTENSIONS } from '@/renderer/utils/file/fileType';
 import type { PreviewContentType } from '@/common/types/office/preview';
 
 /**
@@ -14,6 +15,8 @@ export const FILE_EXTENSION_MAP: Record<PreviewContentType, readonly string[]> =
   markdown: ['md', 'markdown', 'mdown', 'mkd'],
   html: ['html', 'htm'],
   pdf: ['pdf'],
+  video: VIDEO_EXTENSIONS,
+  audio: AUDIO_EXTENSIONS,
   // Only what officecli actually renders. `.doc/.odt` moved to `unsupported`:
   // routing them here produced a failure that told the user to install officecli,
   // which does not help for a format it cannot open.

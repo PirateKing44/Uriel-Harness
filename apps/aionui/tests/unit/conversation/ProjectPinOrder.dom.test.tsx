@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   set: vi.fn(),
   chatCount: 1,
   teamCount: 0,
+  completed: new Set<string>(),
+  waiting: new Set<string>(),
+  running: new Set<string>(),
   settings: {} as Record<string, unknown>,
 }));
 vi.mock('@/renderer/services/clientBusinessSettings', () => ({
@@ -93,9 +96,10 @@ vi.mock('@/renderer/pages/conversation/GroupedHistory/hooks/useConversations', (
     ],
     handleToggleWorkspace: vi.fn(),
     collapsedSections: new Set(),
-    isConversationGenerating: () => false,
-    isConversationWaitingConfirmation: () => false,
-    hasCompletionUnread: () => false,
+    isConversationGenerating: (id: string) => mocks.running.has(id),
+    isConversationWaitingConfirmation: (id: string) => mocks.waiting.has(id),
+    getPendingInteraction: () => 'question',
+    hasCompletionUnread: (id: string) => mocks.completed.has(id),
     isManualUnread: () => false,
   }),
 }));
@@ -122,6 +126,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.chatCount = 1;
   mocks.teamCount = 0;
+  mocks.completed.clear();
+  mocks.waiting.clear();
+  mocks.running.clear();
   mocks.settings = { 'workspace.projects': [] };
   mocks.get.mockImplementation(async (key: string) => mocks.settings[key]);
   mocks.set.mockImplementation(async (key: string, value: unknown) => {
@@ -207,6 +214,42 @@ describe('pinned projects', () => {
     await unregisterProject('/p/beta/');
     expect(mocks.set).toHaveBeenCalledWith('workspace.pinnedProjects', ['/p/alpha']);
     expect(mocks.set).toHaveBeenCalledWith('workspace.projects', []);
+  });
+});
+
+describe('project attention', () => {
+  it('marks only the collapsed folder with an unseen completion, including a pinned project', async () => {
+    mocks.settings['workspace.pinnedProjects'] = ['/p/gamma'];
+    mocks.completed.add('/p/gamma0');
+    renderSidebar();
+    const gamma = await screen.findByTestId('project-folder-/p/gamma');
+    expect(gamma.getAttribute('data-project-open')).toBe('false');
+    expect(gamma.contains(screen.getByRole('img', { name: 'conversation.history.status.completed' }))).toBe(true);
+  });
+
+  it('keeps one dot through multiple hidden completions until the last one is read', async () => {
+    mocks.chatCount = 5;
+    mocks.completed.add('/p/alpha3').add('/p/alpha4');
+    renderSidebar();
+    const alpha = within(await screen.findByTestId('project-folder-/p/alpha'));
+    const dot = () => alpha.queryByRole('img', { name: 'conversation.history.status.completed' });
+    expect(dot()).not.toBeNull();
+    mocks.completed.delete('/p/alpha3');
+    fireEvent.click(alpha.getByText('conversation.history.showMore'));
+    expect(dot()).not.toBeNull();
+    mocks.completed.clear();
+    fireEvent.click(alpha.getByText('conversation.history.showLess'));
+    expect(dot()).toBeNull();
+  });
+
+  it('flags input requests during a turn but ignores running chats and their old completions', async () => {
+    mocks.running.add('/p/alpha0').add('/p/beta0');
+    mocks.waiting.add('/p/alpha0');
+    mocks.completed.add('/p/beta0');
+    renderSidebar();
+    const alpha = within(await screen.findByTestId('project-folder-/p/alpha'));
+    expect(alpha.getByRole('img', { name: 'conversation.history.status.waitingAnswer' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'conversation.history.status.completed' })).toBeNull();
   });
 });
 

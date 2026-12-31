@@ -21,6 +21,7 @@ const WebuiSettings = React.lazy(() => import('@renderer/pages/settings/WebuiSet
 const PetSettings = React.lazy(() => import('@renderer/pages/settings/PetSettings'));
 const ArchivedSettings = React.lazy(() => import('@renderer/pages/settings/ArchivedSettings'));
 const ExtensionSettingsPage = React.lazy(() => import('@renderer/pages/settings/ExtensionSettingsPage'));
+const ReviewPage = React.lazy(() => import('@renderer/pages/conversation/Preview/components/MediaReview/ReviewPage'));
 const LoginPage = React.lazy(() => import('@renderer/pages/login'));
 const ComponentsShowcase = React.lazy(() => import('@renderer/pages/TestShowcase'));
 const ActivityPage = React.lazy(() => import('@renderer/pages/conversation/GroupedHistory/components/Activity'));
@@ -84,6 +85,16 @@ const PanelRoute: React.FC<{ layout: React.ReactElement }> = ({ layout }) => {
         <Route
           path='/login'
           element={status === 'authenticated' ? <Navigate to='/guid' replace /> : withRouteFallback(LoginPage)}
+        />
+        <Route
+          path='/review'
+          element={
+            status === 'checking' ? (
+              <AppLoader />
+            ) : (
+              withRouteFallback(status === 'authenticated' ? ReviewPage : LoginPage)
+            )
+          }
         />
         <Route element={<ProtectedLayout layout={layout} />}>
           <Route index element={<Navigate to='/guid' replace />} />

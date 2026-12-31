@@ -1,4 +1,5 @@
 {
+  "visualUnavailable": "Bu görsel gösterilemiyor.",
   "fileChanges": "Dosya Değişiklikleri",
   "fileChangesCount": "{{count}} Dosya Değişikliği",
   "fileChangesCount_one": "{{count}} Dosya Değişikliği",

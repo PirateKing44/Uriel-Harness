@@ -19,7 +19,7 @@ export type ActivityItem = {
   agent?: string;
   backend?: string;
   at: number;
-  state: ActivityState;
+  state: ActivityState | 'pending' | 'idle';
   conversationId?: string;
 };
 type ActivitySource = Pick<
@@ -35,20 +35,19 @@ export function chatState(chat: TChatConversation, source: ActivitySource): Acti
   return undefined;
 }
 
-export function collectActivity(
+export function activityItems(
   source: ActivitySource,
   threads: HermesThreadActivity[],
   teams: ActivityItem[],
   projectLabel: (path: string | undefined) => string,
   hermesLabel: string
 ) {
-  const rows: Record<ActivityState, ActivityItem[]> = { waiting: [], running: [], completed: [] };
+  const items: ActivityItem[] = [];
   const roots = buildWorktreeSourceMap(source.conversations);
   for (const chat of source.conversations) {
-    const state = chatState(chat, source);
-    if (!state) continue;
+    const state = chatState(chat, source) ?? (chat.status === 'pending' ? 'pending' : 'idle');
     const project = chat.extra?.custom_workspace ? getConversationProjectWorkspace(chat, roots) : undefined;
-    rows[state].push({
+    items.push({
       state,
       conversationId: chat.id,
       path: `/conversation/${encodeURIComponent(chat.id)}`,
@@ -62,9 +61,8 @@ export function collectActivity(
   }
   for (const thread of threads) {
     const state = thread.state === 'working' ? 'running' : thread.state;
-    if (state !== 'running' && state !== 'waiting' && state !== 'completed') continue;
-    rows[state].push({
-      state,
+    items.push({
+      state: state === 'running' || state === 'waiting' || state === 'completed' ? state : 'idle',
       path: hermesThreadPath(thread.profile, thread.sessionId),
       name: thread.title || thread.profile,
       project: hermesLabel,
@@ -72,7 +70,30 @@ export function collectActivity(
       at: thread.atMs,
     });
   }
-  for (const team of teams) rows[team.state].push(team);
+  return items.concat(teams);
+}
+
+export function listRows(items: ActivityItem[]) {
+  const rows: Record<ActivityState, ActivityItem[]> = { waiting: [], running: [], completed: [] };
+  for (const item of items) {
+    if (item.state !== 'pending' && item.state !== 'idle') rows[item.state].push(item);
+  }
   for (const state of STATES) rows[state].sort((a, b) => b.at - a.at);
   return rows;
+}
+
+export function collectActivity(...args: Parameters<typeof activityItems>) {
+  return listRows(activityItems(...args));
+}
+
+export function activityTime(at: number) {
+  const ago = Math.max(0, Date.now() - at);
+  const formatter = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
+  return ago < 60000
+    ? formatter.format(0, 'second')
+    : ago < 3600000
+      ? formatter.format(-Math.floor(ago / 60000), 'minute')
+      : ago < 86400000
+        ? formatter.format(-Math.floor(ago / 3600000), 'hour')
+        : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

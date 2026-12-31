@@ -6,6 +6,34 @@ import CommandCenterCore
 import SwiftUI
 import UIKit
 
+/// One observation for both the end and the usable viewport. Installing
+/// separate geometry observers on the same scroll view can lose end changes.
+private struct TranscriptViewport: Equatable {
+    let atEnd: Bool
+    let size: CGSize
+
+    init(_ geometry: ScrollGeometry, bottomPadding: CGFloat) {
+        size = CGSize(width: geometry.containerSize.width,
+                      height: geometry.containerSize.height - geometry.contentInsets.bottom)
+        atEnd = ChatScrollPin.isAtEnd(
+            contentOffsetY: geometry.contentOffset.y,
+            containerHeight: geometry.containerSize.height,
+            bottomInset: geometry.contentInsets.bottom,
+            contentHeight: max(0, geometry.contentSize.height - bottomPadding)
+        )
+    }
+}
+
+/// Only materialized rows contribute bounds. The end marker is deliberately
+/// excluded: its estimated position doesn't establish that a message is visible.
+struct TranscriptRowBounds: PreferenceKey {
+    static var defaultValue: [Anchor<CGRect>] { [] }
+
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
 struct ChatTranscriptView<Rows: View, Empty: View>: View {
     let style: ChatSurfaceStyle
     @Binding var pin: ChatScrollPin
@@ -14,12 +42,16 @@ struct ChatTranscriptView<Rows: View, Empty: View>: View {
     let signature: Int
     /// The jump button shows only over a transcript that has rows.
     let hasContent: Bool
+    /// Projects reveal bounded pages of measured rows. Bot timelines
+    /// arrive as one list and still need lazy loading.
+    var measureRows = false
     @ViewBuilder var rows: () -> Rows
     /// Loading and empty states, centred over the transcript.
     @ViewBuilder var empty: () -> Empty
 
+    @State private var layoutGeneration = 0
+    @Environment(\.scenePhase) private var scenePhase
     @State private var phase: ScrollPhase = .idle
-    @State private var endVisible = false
     /// The `UIScrollView` under the `ScrollView`, to stop a flick's momentum.
     @State private var scroller = ChatScroller()
     @State private var fold = ChatFoldAction()
@@ -27,72 +59,75 @@ struct ChatTranscriptView<Rows: View, Empty: View>: View {
 
     private var motion: ChatScrollPin.Motion { ChatScroll.motion(phase) }
 
+    @ViewBuilder private var contents: some View {
+        rows()
+        Color.clear
+            .frame(height: 1)
+            .id(style.bottomID)
+            .onScrollVisibilityChange { visible in
+                // A fast flick can move the marker out of the lazy
+                // stack before the next geometry sample arrives.
+                if visible {
+                    // A lazy stack can finish measuring after the last
+                    // geometry event. Confirm the marker clears the inset.
+                    if let view = scroller.scrollView, view.window != nil,
+                       !ChatScrollPin.isAtEnd(contentOffsetY: view.contentOffset.y,
+                                              containerHeight: view.bounds.height,
+                                              bottomInset: view.adjustedContentInset.bottom,
+                                              contentHeight: view.contentSize.height - style.bottomPadding) {
+                        return
+                    }
+                    pin.geometryChanged(atBottom: true, motion: .programmatic)
+                    if pin.jumping { pin.jumpLanded() }
+                } else if phase == .interacting || phase == .decelerating {
+                    pin.geometryChanged(atBottom: false, motion: motion)
+                }
+            }
+    }
+
+    @ViewBuilder private var stack: some View {
+        if measureRows {
+            VStack(alignment: .leading, spacing: style.rowSpacing) { contents }
+        } else {
+            LazyVStack(alignment: .leading, spacing: style.rowSpacing) { contents }
+        }
+    }
+
     var body: some View {
         ScrollView {
-            // The invisible end marker must not add a message-sized gap
-            // between the last row (often Working…) and the composer.
-            VStack(spacing: 0) {
-                LazyVStack(alignment: .leading, spacing: style.rowSpacing) {
-                    rows()
-                }
-                Color.clear
-                    .frame(height: 1)
-                    .id(style.bottomID)
-                    .onDisappear { endVisible = false }
-                    .onScrollVisibilityChange(threshold: 0.5) { visible in
-                        endVisible = visible
-                        if visible {
-                            pin.geometryChanged(atBottom: true, motion: .programmatic)
-                            if pin.jumping { pin.jumpLanded() }
-                        } else if phase == .interacting || phase == .decelerating {
-                            pin.geometryChanged(atBottom: false, motion: motion)
-                        }
-                    }
-            }
-            .padding(.horizontal, style.horizontalPadding)
-            .padding(.top, style.topPadding)
-            .padding(.bottom, style.bottomPadding)
-            .frame(maxWidth: style.column ?? .infinity)
-            .frame(maxWidth: .infinity)
-            .background { ScrollViewFinder(scroller: scroller) }
+            stack
+                .id(layoutGeneration)
+                .padding(.horizontal, style.horizontalPadding)
+                .padding(.top, style.topPadding)
+                // The end marker already contributes one row of spacing.
+                .padding(.bottom, max(0, style.bottomPadding - style.rowSpacing))
+                .frame(maxWidth: style.column ?? .infinity)
+                .frame(maxWidth: .infinity)
+                .background { ScrollViewFinder(scroller: scroller) }
         }
-        .modifier(BottomAnchor(shortContentAtBottom: style.shortContentAtBottom, holding: pin.holding))
+        .modifier(BottomAnchor(shortContentAtBottom: style.shortContentAtBottom, following: pin.pinned))
         .scrollDismissesKeyboard(.interactively)
-        .onScrollPhaseChange { _, newPhase in
+        .onScrollPhaseChange { _, newPhase, context in
             if newPhase == .interacting { scroller.jump?.cancel() }
             phase = newPhase
-            pin.scrollPhaseChanged(motion: ChatScroll.motion(newPhase))
+            let nextMotion = ChatScroll.motion(newPhase)
+            let viewport = TranscriptViewport(context.geometry, bottomPadding: style.bottomPadding)
+            pin.geometryChanged(atBottom: viewport.atEnd, motion: nextMotion)
+            pin.scrollPhaseChanged(motion: nextMotion)
         }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            ChatScrollPin.isAtEnd(
-                contentOffsetY: geometry.contentOffset.y,
-                containerHeight: geometry.containerSize.height,
-                bottomInset: geometry.contentInsets.bottom,
-                contentHeight: max(0, geometry.contentSize.height - style.bottomPadding)
-            )
-        } action: { _, atBottom in
-            // Only the user's own scrolling unpins: an image loading, a fold
-            // opening above the end, or the jump's own animated scroll must not.
-            pin.geometryChanged(atBottom: atBottom, motion: motion)
-            // The bottom marker, rather than a timer, completes an explicit
-            // jump. This keeps the control available until the visible end
-            // has actually arrived above the composer.
-            if atBottom, pin.jumping { pin.jumpLanded() }
-            if !atBottom, pin.pinned, !pin.jumping, phase == .idle {
+        .onScrollGeometryChange(for: TranscriptViewport.self) {
+            TranscriptViewport($0, bottomPadding: style.bottomPadding)
+        } action: { previous, current in
+            // The marker can be onscreen behind the composer. Use the same
+            // inset-aware measurement for landing and button visibility.
+            pin.geometryChanged(atBottom: current.atEnd, motion: motion)
+            if current.atEnd, pin.jumping { pin.jumpLanded() }
+            guard pin.pinned, !pin.jumping else { return }
+            let resized = previous.size != current.size
+            if resized || (!current.atEnd && phase == .idle) {
                 ChatScroll.scrollToEnd(proxy, style: style, scroller: scroller, pin: $pin,
                                        animated: false, afterResize: true)
             }
-        }
-        // Keyboard and rotation resize the viewport without changing the
-        // transcript signature. When the reader was following, replace any
-        // stale layout task with the same end request. A reader who moved up
-        // keeps their place.
-        .onScrollGeometryChange(for: CGSize.self) {
-            CGSize(width: $0.containerSize.width, height: $0.containerSize.height - $0.contentInsets.bottom)
-        } action: { oldSize, newSize in
-            guard oldSize != newSize, pin.pinned, !pin.jumping else { return }
-            ChatScroll.scrollToEnd(proxy, style: style, scroller: scroller, pin: $pin,
-                                   animated: false, afterResize: true)
         }
         // No scroll on every content-height change: in a lazy stack the height
         // keeps changing as rows replace estimates, and scrolling on each change
@@ -109,8 +144,8 @@ struct ChatTranscriptView<Rows: View, Empty: View>: View {
         }
         // Every scroll to the end the user asks for (Send, jump to latest, Ask
         // Again, a thread opening): `ChatScrollPin.requestEnd`.
-        .onChange(of: pin.endRequest) { _, request in
-            guard let request else { return }
+        .onChange(of: pin.endRequest, initial: true) { _, request in
+            guard pin.jumping, let request else { return }
             ChatScroll.scrollToEnd(
                 proxy,
                 style: style,
@@ -122,21 +157,42 @@ struct ChatTranscriptView<Rows: View, Empty: View>: View {
         .environment(\.chatFold, fold.performing { id, startHidden, toggle in
             ChatScroll.fold(proxy, id: id, startHidden: startHidden, pin: $pin, isIdle: { phase == .idle }, toggle: toggle)
         })
-        .onDisappear { scroller.jump?.cancel(); endVisible = false }
+        .onDisappear { scroller.jump?.cancel() }
+        .overlayPreferenceValue(TranscriptRowBounds.self) { bounds in
+            GeometryReader { geometry in
+                let insets = geometry.safeAreaInsets
+                let viewport = CGRect(x: 0, y: insets.top, width: geometry.size.width,
+                                      height: max(0, geometry.size.height - insets.top - insets.bottom))
+                if hasContent, phase == .idle, scenePhase == .active, !pin.holding,
+                   !viewport.isEmpty, !bounds.contains(where: { !geometry[$0].intersection(viewport).isEmpty }) {
+                    TranscriptLayoutRecovery {
+                        guard !scroller.isTouched, scroller.scrollView?.window != nil else { return }
+                        scroller.jump?.cancel()
+                        layoutGeneration &+= 1
+                        pin.requestEnd()
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
         .overlay { empty() }
         // An overlay, not part of the bottom inset: growing the inset would
         // itself move the view off the end and keep the button showing.
         .overlay(alignment: .bottom) {
             ZStack {
-                if pin.showsJumpToLatest, !endVisible, hasContent {
+                if pin.showsJumpToLatest, hasContent {
                     Button {
                         Haptics.tap()
                         pin.jumpToLatest()
                     } label: {
-                        Image(systemName: "arrow.down").font(.body.weight(.semibold)).frame(width: 22, height: 22)
+                        Image(systemName: "arrow.down")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(Color(uiColor: .label), in: Circle())
+                            .foregroundStyle(Brand.paper)
+                            .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .buttonStyle(.plain)
                     .padding(.bottom, 8)
                     .accessibilityLabel("Scroll to bottom")
                     .accessibilityIdentifier(style.jumpID)
@@ -145,28 +201,51 @@ struct ChatTranscriptView<Rows: View, Empty: View>: View {
             }
             // On the button only: on the whole scroll view this implicit
             // animation also animated the scroll that changed the pin.
-            .animation(.easeInOut(duration: 0.15), value: pin.pinned)
+            .animation(.easeInOut(duration: 0.15), value: pin.showsJumpToLatest)
         }
     }
 }
 
-/// Open at the end and stay there as content grows. A short Projects chat sits
-/// at the bottom; a short Hermes or Grok thread reads from the top. While a
-/// long message unfolds or folds (`ChatScrollPin.holding`) nothing anchors the
-/// end, so the bubble's start stays where it is.
+/// A large streaming reply or a group of collapsing tool calls can invalidate
+/// lazy height estimates. Wait through transient layout passes, then rebuild
+/// only the row stack once. A visible row or a new drag cancels this task.
+private struct TranscriptLayoutRecovery: View {
+    let recover: () -> Void
+    @State private var needsRetry = false
+
+    var body: some View {
+        ZStack {
+            if needsRetry {
+                Button("Show latest messages", systemImage: "arrow.down", action: recover)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .task {
+            do {
+                try await Task.sleep(for: .milliseconds(450))
+                recover()
+                try await Task.sleep(for: .milliseconds(750))
+                needsRetry = true
+            } catch { return }
+        }
+    }
+}
+
+/// Follow size changes only while pinned. A streaming reply growing below
+/// the viewport must not drag a reader out of history.
 private struct BottomAnchor: ViewModifier {
     let shortContentAtBottom: Bool
-    let holding: Bool
+    let following: Bool
 
     func body(content: Content) -> some View {
         if shortContentAtBottom {
             content
                 .defaultScrollAnchor(.bottom)
-                .defaultScrollAnchor(holding ? nil : .bottom, for: .sizeChanges)
+                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
         } else {
             content
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
-                .defaultScrollAnchor(holding ? nil : .bottom, for: .sizeChanges)
+                .defaultScrollAnchor(following ? .bottom : nil, for: .sizeChanges)
         }
     }
 }
@@ -266,10 +345,13 @@ enum ChatScroll {
                 // drag, explicit jump, or newer resize cancels this check.
                 do { try await Task.sleep(for: .milliseconds(100)) }
                 catch { return }
-                guard !pin.wrappedValue.jumping else { return }
+                guard !pin.wrappedValue.jumping, pin.wrappedValue.pinned, !scroller.isTouched else { return }
                 if let view = scroller.scrollView, view.window != nil {
                     let end = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height
-                    if end - view.contentOffset.y <= style.bottomPadding + 2 { return }
+                    if end - view.contentOffset.y <= style.bottomPadding + 2 {
+                        pin.wrappedValue.geometryChanged(atBottom: true, motion: .programmatic)
+                        return
+                    }
                 } else if pin.wrappedValue.atBottom {
                     return
                 }

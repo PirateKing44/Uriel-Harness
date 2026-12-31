@@ -228,6 +228,16 @@ private func team(_ id: String, workspace: String = "", mode: String = "shared",
     #expect(ordered.map(\.key) == ["d", "b", "c", "a"])
 }
 
+@Test func projectPreviewKeepsTheThreeNewestItemsUntilExpanded() {
+    #expect(ChatListLayout.projectPreview(["newest", "second", "third", "older"], expanded: false) == ["newest", "second", "third"])
+    #expect(ChatListLayout.projectPreview(["newest", "second", "third", "older"], expanded: true) == ["newest", "second", "third", "older"])
+}
+
+@Test func projectPreviewPreservesShortAndEmptyLists() {
+    #expect(ChatListLayout.projectPreview(["newest", "second", "third"], expanded: false) == ["newest", "second", "third"])
+    #expect(ChatListLayout.projectPreview([String](), expanded: false).isEmpty)
+}
+
 @Test func conversationListSkipsUnreadableRows() throws {
     let body = #"{"success":true,"data":{"items":[\#(chat("ok")),{"id":7}],"total":2,"has_more":false}}"#
     let decoded = try CommandCenterAPIClient.decodeConversationList(Data(body.utf8))

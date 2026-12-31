@@ -147,6 +147,8 @@
     "installHint": "OfficeCLI'yi resmi iOfficeAI/OfficeCLI releases sayfasından yükleyin"
   },
   "browser": {
+    "pageUnavailable": "Sayfa yüklenemedi",
+    "pageUnavailableDesc": "Bağlantınızı kontrol edin veya siteyi tarayıcıda açın. Bazı siteler gömülü görünümü engeller.",
     "newTab": "Yeni sekme",
     "addressPlaceholder": "Bir URL girin veya arama yapın",
     "agentActiveTooltip": "Aracı bu sekmeyi kullanıyor",

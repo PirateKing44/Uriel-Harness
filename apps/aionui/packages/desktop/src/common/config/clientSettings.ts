@@ -10,6 +10,8 @@ export type ImageGenerationModelSetting = TProviderWithModel & {
 };
 
 export type ClientBusinessSettingMap = {
+  /** Manual Activity columns keyed by the card's encoded route, shared with iOS. */
+  'workspace.activityBoard': Record<string, string> | undefined;
   /** Sidebar project labels keyed by their full workspace path; never rename folders. */
   'workspace.projectNames': Record<string, string> | undefined;
   /** Projects added from the sidebar "+" (full workspace paths), shown even before their first chat. */

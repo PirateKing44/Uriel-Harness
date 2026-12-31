@@ -72,9 +72,9 @@
 /* Match prose inside the Markdown shadow root at every desktop pane width.
    Set the metrics on the text only, leaving timestamps and tool rows alone. */
 @media (min-width: 768px) {
-  .uriel-v3-chat .message-text-body .whitespace-pre-wrap,
-  .uriel-v3-chat .message-text-body .markdown-shadow {
-    font-size: var(--chat-font-size, 16px);
+  .message-item .message-text-body .whitespace-pre-wrap,
+  .message-item .message-text-body .markdown-shadow {
+    font-size: var(--chat-font-size, 14px);
     font-weight: 450;
     letter-spacing: -0.003em;
     line-height: 24px;

@@ -30,6 +30,9 @@ public struct HermesThreadActivity: Codable, Equatable, Sendable {
         self.atMs = atMs
     }
 
+    /// Profile-qualified because session IDs can be reused by different agents.
+    public var activityID: String { "\(profile)/\(sessionId)" }
+
     public static let working = "working"
     public static let waiting = "waiting"
     public static let completed = "completed"
@@ -101,6 +104,25 @@ public struct HermesActivity: Codable, Equatable, Sendable {
             },
             checkedAtMs: checkedAtMs
         )
+    }
+}
+
+/// The host removes a completion when any client reads it. Remember the
+/// latest completion observed on this device separately from unread badges.
+public struct HermesCompletedHistory: Codable, Equatable, Sendable {
+    public private(set) var threads: [HermesThreadActivity] = []
+
+    public init() {}
+
+    public mutating func reconcile(live: [HermesThreadActivity]) {
+        guard !live.isEmpty else { return }
+        var latest: [String: HermesThreadActivity] = [:]
+        for thread in threads + live {
+            if let prior = latest[thread.activityID], prior.atMs > thread.atMs { continue }
+            latest[thread.activityID] = thread
+        }
+        threads = latest.values.filter { $0.state == HermesThreadActivity.completed }
+            .sorted { $0.activityID < $1.activityID }
     }
 }
 

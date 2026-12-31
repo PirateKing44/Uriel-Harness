@@ -11,7 +11,23 @@
     "allActivity": "Alle Aktivitäten",
     "shortAll": "Alle",
     "approval": "Freigabe erforderlich",
-    "decision": "Entscheidung erforderlich"
+    "decision": "Entscheidung erforderlich",
+    "board": {
+      "list": "Liste",
+      "title": "Board",
+      "queue": "Warteschlange",
+      "inProgress": "In Arbeit",
+      "needsReview": "Prüfung erforderlich",
+      "complete": "Abgeschlossen",
+      "move": "{{name}} verschieben",
+      "auto": "Aktivität folgen",
+      "drop": "Karte hier ablegen",
+      "hint": "Ziehe Karten, um die Arbeit zu organisieren. Das Verschieben einer Karte ändert nicht, woran ein Agent arbeitet.",
+      "loadError": "Das Board konnte nicht geladen werden.",
+      "saveError": "Die Verschiebung konnte nicht gespeichert werden. Versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "manual": "Manuell platziert"
+    }
   },
   "send": "Senden",
   "cancel": "Abbrechen",

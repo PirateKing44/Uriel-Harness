@@ -149,6 +149,8 @@
     "installHint": "Установите OfficeCLI со страницы официальных выпусков iOfficeAI/OfficeCLI"
   },
   "browser": {
+    "pageUnavailable": "Не удалось загрузить страницу",
+    "pageUnavailableDesc": "Проверьте подключение или откройте сайт в браузере. Некоторые сайты запрещают встроенный просмотр.",
     "newTab": "Новая вкладка",
     "addressPlaceholder": "Введите URL или поисковый запрос",
     "agentActiveTooltip": "Агент управляет этой вкладкой",

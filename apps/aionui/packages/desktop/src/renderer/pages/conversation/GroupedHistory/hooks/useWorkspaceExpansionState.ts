@@ -7,21 +7,22 @@ type WorkspaceExpansionChangeDetail = {
   expandedWorkspaces: string[];
 };
 
-export const readExpandedWorkspaces = (): string[] => {
+// null means no usable preference yet. An empty array means every folder is closed.
+export const readExpandedWorkspaces = (): string[] | null => {
   if (typeof window === 'undefined') {
-    return [];
+    return null;
   }
 
   try {
     const stored = localStorage.getItem(WORKSPACE_EXPANSION_STORAGE_KEY);
     if (!stored) {
-      return [];
+      return null;
     }
 
     const parsed = JSON.parse(stored);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) && parsed.every((path) => typeof path === 'string') ? parsed : null;
   } catch {
-    return [];
+    return null;
   }
 };
 
@@ -38,17 +39,17 @@ export const dispatchWorkspaceExpansionChange = (expandedWorkspaces: string[]): 
 };
 
 export const useWorkspaceExpansionState = (): string[] => {
-  const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>(() => readExpandedWorkspaces());
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState<string[]>(() => readExpandedWorkspaces() ?? []);
 
   useEffect(() => {
     const handleWorkspaceExpansionChange = (event: Event) => {
       const customEvent = event as CustomEvent<WorkspaceExpansionChangeDetail>;
-      setExpandedWorkspaces(customEvent.detail?.expandedWorkspaces ?? readExpandedWorkspaces());
+      setExpandedWorkspaces(customEvent.detail?.expandedWorkspaces ?? readExpandedWorkspaces() ?? []);
     };
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === WORKSPACE_EXPANSION_STORAGE_KEY) {
-        setExpandedWorkspaces(readExpandedWorkspaces());
+        setExpandedWorkspaces(readExpandedWorkspaces() ?? []);
       }
     };
 

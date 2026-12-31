@@ -204,6 +204,7 @@ public struct ChatScrollPin: Equatable, Sendable {
         }
     }
 
-    /// Keep the jump control until an explicit scroll has really landed.
-    public var showsJumpToLatest: Bool { !pinned || (jumping && !atBottom) }
+    /// Following new replies is intent, not proof the last line is visible.
+    /// A delayed page or layout change can leave a gap even while pinned.
+    public var showsJumpToLatest: Bool { !atBottom }
 }

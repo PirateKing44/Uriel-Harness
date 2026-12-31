@@ -24,6 +24,7 @@ type ProjectFolderProps = {
   sortId: string;
   workspace: string;
   displayName: string;
+  attentionLabel: string;
   conversations: TChatConversation[];
   teams: TTeam[];
   showAll: boolean;
@@ -50,6 +51,7 @@ const ProjectFolder: React.FC<ProjectFolderProps> = ({
   sortId,
   workspace,
   displayName,
+  attentionLabel,
   conversations,
   teams,
   showAll,
@@ -148,7 +150,19 @@ const ProjectFolder: React.FC<ProjectFolderProps> = ({
           ...(draggable ? { ...attributes, ...listeners } : {}),
           onContextMenu: openMenuFromContextMenu,
         }}
-        header={<span className='text-14px font-[610] truncate flex-1 text-t-primary min-w-0'>{displayName}</span>}
+        header={
+          <>
+            <span className='text-14px font-[610] truncate text-t-primary min-w-0'>{displayName}</span>
+            {attentionLabel && (
+              <span
+                className='ms-7px size-7px shrink-0 rounded-full bg-[var(--unread-dot)]'
+                role='img'
+                aria-label={attentionLabel}
+                title={attentionLabel}
+              />
+            )}
+          </>
+        }
         trailing={
           <span className='flex items-center gap-2px' onPointerDown={(event) => event.stopPropagation()}>
             <Dropdown
